@@ -1,0 +1,29 @@
+{
+  "id": "cap-4-2-code",
+  "name": "5 cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-4-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/5 cap/5 cap.js",
+        "bytes": 860,
+        "sha256": "0f2e179a31324e589b71a81834756979d2c17edce7ec73404055bd51f5e85d37"
+      },
+      {
+        "path": "cad/5 cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

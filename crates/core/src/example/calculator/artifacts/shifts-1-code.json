@@ -1,0 +1,29 @@
+{
+  "id": "shifts-1-code",
+  "name": "Shift names, row 1, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shifts-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Shift names, row 1/Shift names, row 1.js",
+        "bytes": 2940,
+        "sha256": "30ab1be2e0535d1ba8c54cd7083e301d1f02e0862110a627f38f4d13e97ce2f1"
+      },
+      {
+        "path": "cad/Shift names, row 1/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

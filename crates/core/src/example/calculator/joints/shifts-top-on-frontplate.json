@@ -1,9 +1,0 @@
-{
-  "id": "shifts-top-on-frontplate",
-  "name": "Shift names, top on frontplate",
-  "parent": "frontplate",
-  "child": "shifts-top",
-  "moves": {
-    "motion": "fixed"
-  }
-}

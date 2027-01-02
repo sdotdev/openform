@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Lid/Lid.js",
-        "bytes": 831,
-        "sha256": "f5c47a681a362f6e7f32e33bca880b408e12495ef1d0381e04c76816751abbe4"
+        "bytes": 1596,
+        "sha256": "5addde63215fe279408c5716e83573a8d08fd9215a2bd365d9dbd393afc62f0a"
       },
       {
         "path": "cad/Lid/source.json",

@@ -1,0 +1,29 @@
+{
+  "id": "cap-2-3-code",
+  "name": "Square root cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Square root cap/Square root cap.js",
+        "bytes": 855,
+        "sha256": "4dd9c6ed6825fc4c4f57c3a70fb8280adca683085ea118ddb585a0f0c80d0d7c"
+      },
+      {
+        "path": "cad/Square root cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

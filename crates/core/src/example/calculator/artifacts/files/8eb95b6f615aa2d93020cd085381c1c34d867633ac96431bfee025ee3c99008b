@@ -1,0 +1,28 @@
+// The cap of the cos key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(10.8, 6.4, 3.1).translate(0, 22).sketchOnPlane("XY")
+    .extrude(31 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31))
+    .cut(cad.makeCylinder(1.85, 1.6, [0, 22, 28]));
+  const dots = [
+    [-2.70, 22.30, -1.50, 22.90],
+    [-3.30, 21.70, -2.70, 22.30],
+    [-3.30, 21.10, -2.70, 21.70],
+    [-2.70, 20.50, -1.50, 21.10],
+    [-0.30, 22.30, 0.30, 22.90],
+    [-0.90, 21.70, -0.30, 22.30],
+    [0.30, 21.70, 0.90, 22.30],
+    [-0.90, 21.10, -0.30, 21.70],
+    [0.30, 21.10, 0.90, 21.70],
+    [-0.30, 20.50, 0.30, 21.10],
+    [2.10, 22.30, 3.30, 22.90],
+    [1.50, 21.70, 2.70, 22.30],
+    [2.10, 21.10, 3.30, 21.70],
+    [1.50, 20.50, 3.30, 21.10],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31], [x2, y2, 31.4]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#121317" },
+    { shape: shapes[0], name: "Letters", colour: "#f1f1ec" },
+  ];
+}

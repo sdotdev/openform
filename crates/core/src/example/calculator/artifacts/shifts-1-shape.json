@@ -1,0 +1,51 @@
+{
+  "id": "shifts-1-shape",
+  "name": "Shift names, row 1, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shifts-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "shifts-1-code"
+        },
+        "revision": "f0009b6ea55bdaa747317983141c6862055fe235f1f882eb4c02651ad7ae9f29"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Shift names, row 1/view.bin",
+        "bytes": 32256,
+        "sha256": "8a66b2783afb5d39206b8d926aac9e9456c4a11d23155b48e7dd41986cfa9cd6"
+      },
+      {
+        "path": "cad/Shift names, row 1/part.solids.json",
+        "bytes": 19861,
+        "sha256": "bdfab5dbf00840757daf201322b6c8b67b3ada013f0b10d5ed2f44f7e13a3307"
+      },
+      {
+        "path": "cad/Shift names, row 1/shape.json",
+        "bytes": 1340,
+        "sha256": "3aba2afd3b6ef48d79d21036e6b3776ec18152265798c7ffc938a97fdb277870"
+      },
+      {
+        "path": "cad/Shift names, row 1/part.step",
+        "bytes": 660329,
+        "sha256": "0ba7ba5afe06bcdfb1ad94252fc6c6e5e9536145dc9988c931f07cfb0e927910"
+      }
+    ]
+  }
+}

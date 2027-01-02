@@ -1,0 +1,51 @@
+{
+  "id": "cap-2-4-shape",
+  "name": "ln cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-2-4-code"
+        },
+        "revision": "b42cfd33b2d9181264d7ef3c1955933fd6d9cce2d84ec620b40c4d0822c5f802"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/ln cap/view.bin",
+        "bytes": 45840,
+        "sha256": "10b3d08112ed1217744d0ef6694c64df42370535a63f5eb1dafb8c1921ab57aa"
+      },
+      {
+        "path": "cad/ln cap/part.solids.json",
+        "bytes": 69445,
+        "sha256": "f5b899edc40617646efda96f9f5fe8aeb57c1ba9198cac1943bc221c6d5281e5"
+      },
+      {
+        "path": "cad/ln cap/shape.json",
+        "bytes": 1345,
+        "sha256": "3999f1459adf4cb64e70b77fd9958afc53acbaf31d5c94401d4d6fca06200f85"
+      },
+      {
+        "path": "cad/ln cap/part.step",
+        "bytes": 129766,
+        "sha256": "553f762b7e1e659bad7332509061bc172d22645580cb3b93ce4c1438d1a67cbd"
+      }
+    ]
+  }
+}

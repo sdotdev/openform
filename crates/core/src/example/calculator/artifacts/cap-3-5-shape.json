@@ -1,0 +1,51 @@
+{
+  "id": "cap-3-5-shape",
+  "name": "Clear cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-3-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-3-5-code"
+        },
+        "revision": "ca8441dd73fb08dc893a0c6d1769dc53c84e98c3440b1eb6b8a66cf70298216b"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Clear cap/view.bin",
+        "bytes": 45936,
+        "sha256": "2ccddd3b1e37e00e3d5444da5b34c6a31277569e04ae93eb96700cf9842ec104"
+      },
+      {
+        "path": "cad/Clear cap/part.solids.json",
+        "bytes": 74583,
+        "sha256": "32a558970cf4d0a6dc5266203c5c6043d97f8ddd4127e2511853496257bea1a5"
+      },
+      {
+        "path": "cad/Clear cap/shape.json",
+        "bytes": 1300,
+        "sha256": "713ed38289649113915377cc6e3637df942826e6971ed7f35754c10103bbe786"
+      },
+      {
+        "path": "cad/Clear cap/part.step",
+        "bytes": 129554,
+        "sha256": "6edb50118e3ae5929af995189ddf424fdb598e2cc194c9a70efaccbf8cae438a"
+      }
+    ]
+  }
+}

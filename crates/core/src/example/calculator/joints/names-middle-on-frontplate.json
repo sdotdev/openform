@@ -1,9 +1,0 @@
-{
-  "id": "names-middle-on-frontplate",
-  "name": "Key names, middle on frontplate",
-  "parent": "frontplate",
-  "child": "names-middle",
-  "moves": {
-    "motion": "fixed"
-  }
-}

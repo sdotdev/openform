@@ -1,0 +1,22 @@
+// The cap of the 0 key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(-30, -43).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [-30, -43, 28]));
+  const dots = [
+    [-31.20, -41.80, -28.80, -41.00],
+    [-31.20, -42.60, -30.40, -41.80],
+    [-29.60, -42.60, -28.80, -41.80],
+    [-31.20, -43.40, -30.40, -42.60],
+    [-29.60, -43.40, -28.80, -42.60],
+    [-31.20, -44.20, -30.40, -43.40],
+    [-29.60, -44.20, -28.80, -43.40],
+    [-31.20, -45.00, -28.80, -44.20],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#f1f1ec" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

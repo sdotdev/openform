@@ -1,0 +1,36 @@
+// The surround of the screen, with the brand above it. All sizes are in mm.
+const FONT = {
+  o: ["....", "....", ".##.", "#..#", "#..#", "#..#", ".##.", "....", "...."],
+  p: ["....", "....", "###.", "#..#", "#..#", "#..#", "###.", "#...", "#..."],
+  e: ["....", "....", ".##.", "#..#", "####", "#...", ".###", "....", "...."],
+  n: ["....", "....", "###.", "#..#", "#..#", "#..#", "#..#", "....", "...."],
+  f: [".##", "#..", "###", "#..", "#..", "#..", "#..", "...", "..."],
+  r: ["...", "...", "#.#", "##.", "#..", "#..", "#..", "...", "..."],
+  m: [".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#", ".....", "....."],
+};
+function main(cad) {
+  const rounded = (w, h, r, y, z0, z1) =>
+    cad.drawRoundedRectangle(w, h, r).translate(0, y).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
+  let frame = rounded(66, 34, 5, 47, 28, 29.2).fillet(0.6, (e) => e.inPlane("XY", 29.2));
+  frame = frame.cut(rounded(30, 22.4, 2, 44, 27, 31));
+  const trim = rounded(30, 22.4, 2, 44, 28, 29.4).cut(rounded(28, 20.4, 1, 44, 27, 31));
+  const word = "openform", px = 0.8;
+  let x = -([...word].reduce((n, c) => n + FONT[c][0].length + 1, -1) * px) / 2;
+  let brand = null;
+  for (const c of word) {
+    // One box for each run of dots in a row, which keeps the file small.
+    FONT[c].forEach((row, j) => {
+      for (const run of row.matchAll(/#+/g)) {
+        const [a, b] = [x + run.index * px, x + (run.index + run[0].length) * px];
+        const d = cad.makeBox([a - 0.03, 63.1 - (j + 1) * px - 0.03, 29], [b + 0.03, 63.1 - j * px + 0.03, 29.6]);
+        brand = brand ? brand.fuse(d) : d;
+      }
+    });
+    x += (FONT[c][0].length + 1) * px;
+  }
+  return [
+    { shape: frame.cut(brand), name: "Surround", colour: "#0e0f12" },
+    { shape: trim, name: "Trim", colour: "#8a909a" },
+    { shape: brand, name: "Brand", colour: "#e4e7ec" },
+  ];
+}

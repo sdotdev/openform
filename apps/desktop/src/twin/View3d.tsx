@@ -52,7 +52,7 @@ import { feedOf } from "./camera";
 import { useChosen, usePicked } from "./chosen";
 import { fill, show } from "./fill";
 import { freshText, useFresh } from "./fresh";
-import { controlOf, grab } from "./hands";
+import { controlOf, grab, workedBy } from "./hands";
 import { viewKey } from "./keys";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
@@ -591,7 +591,8 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                 const { left, top } = e.currentTarget.getBoundingClientRect();
                 const [x, y] = [e.clientX - left, e.clientY - top];
                 // In a run, what a person works is taken hold of. With Alt the view turns.
-                const worked = plain && !e.altKey && playing && !preview ? view?.at(x, y) : undefined;
+                const hit = plain && !e.altKey && playing && !preview ? view?.at(x, y) : undefined;
+                const worked = hit && workedBy(project, hit);
                 const control = worked ? controlOf(project, worked) : undefined;
                 if (view && worked && control) {
                   pressed.current = undefined;

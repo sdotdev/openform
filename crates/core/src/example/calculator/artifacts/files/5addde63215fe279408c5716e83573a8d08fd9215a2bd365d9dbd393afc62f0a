@@ -1,0 +1,27 @@
+// The lid: a square hole for each key, and a window for the screen with its board's seat under it.
+// The calculator's outline, with its corners rounded more at the bottom.
+function outline(cad, inset) {
+  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 65 - inset;
+  const t = 8 - inset, b = 10 - inset, k = Math.SQRT1_2;
+  return cad.draw([L + t, T])
+    .lineTo([R - t, T]).threePointsArcTo([R, T - t], [R - t + t * k, T - t + t * k])
+    .lineTo([R, B + b]).threePointsArcTo([R - b, B], [R - b + b * k, B + b - b * k])
+    .lineTo([L + b, B]).threePointsArcTo([L, B + b], [L + b - b * k, B + b - b * k])
+    .lineTo([L, T - t]).threePointsArcTo([L + t, T], [L + t - t * k, T - t + t * k])
+    .close();
+}
+const prism = (cad, inset, z0, z1) => outline(cad, inset).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
+function main(cad) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  let lid = prism(cad, 0, 26, 28).fillet(0.8, (e) => e.inPlane("XY", 28));
+  for (const y of [22, 9, -4, -17, -30, -43]) {
+    for (const x of [-30, -15, 0, 15, 30]) lid = lid.cut(box(x - 3.1, x + 3.1, y - 3.1, y + 3.1, 25, 29));
+  }
+  lid = lid.cut(box(-13.6, 13.6, 34.2, 53.8, 25, 29));
+  lid = lid.cut(box(-20.8, 20.8, 30.7, 57.3, 25, 26.5));
+  for (const x of [-17.5, 17.5]) {
+    for (const y of [33.97, 53.97]) lid = lid.cut(cad.makeCylinder(1.1, 2.1, [x, y, 26]));
+  }
+  for (const [x, y] of [[-38, 60], [38, 60], [-38, -52], [38, -52]]) lid = lid.cut(cad.makeCylinder(1.6, 4, [x, y, 25]));
+  return [{ shape: lid, name: "Lid", colour: "#353941" }];
+}

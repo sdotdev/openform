@@ -27,7 +27,9 @@ Someone who knows the real thing must recognise it in the picture. Before you co
 
 JavaScript with a `sizes` object and `main(cad, sizes)`, which returns one solid. Each size has a `label`, a `value`, a `min` and a `max`, and the user can change it in the app. There are no imports and nothing but `cad` and plain JavaScript. It has boxes, cylinders, spheres, drawn outlines, `extrude`, `revolve`, `loftWith`, `cut`, `fuse`, `fillet` and `shell`. It has no sweep: for a curved tube use build123d.
 
-One thing differs for a part that a person works (`twin_model` `joystick`, `push-button`, `key-switch`, `slide-switch`, `dial` or `rotary-encoder`): `main` returns `[{ shape, name }, ...]`, with the stick, cap, lever or shaft as a solid of its own that ends higher than the rest. That solid moves on screen when it is worked.
+A part with more than one colour: `main` returns `[{ shape, name, colour }, ...]`, each solid with a colour such as `"#e8731c"` (`colour`, not `color`). The picture of "shape" shows these colours. A solid with none shows its material.
+
+One thing differs for a part that a person works (`twin_model` `joystick`, `push-button`, `key-switch`, `slide-switch`, `dial` or `rotary-encoder`): `main` returns `[{ shape, name }, ...]`, with the stick, cap, lever or shaft as a solid of its own that ends higher than the rest. That solid moves on screen when it is worked. A cap saved as its own part and fixed to a push button moves with it, and pressing the cap presses the button.
 
 A box with a lid's room cut out, open at the top:
 

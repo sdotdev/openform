@@ -1,0 +1,29 @@
+{
+  "id": "cap-2-5-code",
+  "name": "log cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/log cap/log cap.js",
+        "bytes": 1177,
+        "sha256": "bf015657e263ec29b99a19d8ff2451f081538b683369283befa7759d6df333b6"
+      },
+      {
+        "path": "cad/log cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -13,8 +13,8 @@ export async function picture(view: View, stop: AbortSignal): Promise<string> {
       worker.onmessage = ({ data }: MessageEvent<{ png?: string; problem?: string }>) =>
         data.png ? done(data.png) : failed(new Error(data.problem));
       worker.onerror = () => failed(new Error("drawing stopped."));
-      const { positions, triangles, marks, cut, legend } = view;
-      worker.postMessage({ positions, triangles, marks, cut, legend });
+      const { positions, triangles, marks, colours, cut, legend } = view;
+      worker.postMessage({ positions, triangles, marks, colours, cut, legend });
     });
   } finally {
     worker.terminate();

@@ -1,0 +1,25 @@
+// The cap of the Negative key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(0, -43).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [0, -43, 28]));
+  const dots = [
+    [-2.80, -41.80, -2.00, -41.00],
+    [-3.60, -42.60, -2.80, -41.80],
+    [-3.60, -43.40, -2.80, -42.60],
+    [-3.60, -44.20, -2.80, -43.40],
+    [-2.80, -45.00, -2.00, -44.20],
+    [-1.20, -43.40, 1.20, -42.60],
+    [2.00, -41.80, 2.80, -41.00],
+    [2.80, -42.60, 3.60, -41.80],
+    [2.80, -43.40, 3.60, -42.60],
+    [2.80, -44.20, 3.60, -43.40],
+    [2.00, -45.00, 2.80, -44.20],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#f1f1ec" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

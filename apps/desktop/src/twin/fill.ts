@@ -6,7 +6,7 @@ import { entryOf } from "@openform/library";
 import { add, type Frame, litArea, type Solid, turnBy, wireWay } from "@openform/twin";
 import { printable } from "../cad/fit";
 import { colourOf, wireColour } from "./colours";
-import { controlOf } from "./hands";
+import { controlOf, workedBy } from "./hands";
 import { picture } from "./Shown";
 import type { Piece, Places, View } from "./scene";
 
@@ -32,7 +32,9 @@ export function fill(
     project.instances.flatMap((i) => {
       if (only && !printable(project, i.part_id)) return [];
       const [solids, mesh] = [shapes[i.part_id], meshes[i.part_id]];
-      return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, ...look(i.part_id) }] : [];
+      const on = workedBy(project, i.id);
+      const rides = on === i.id ? undefined : on;
+      return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, rides, ...look(i.part_id) }] : [];
     }),
     building,
   );

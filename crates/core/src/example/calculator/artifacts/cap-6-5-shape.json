@@ -1,0 +1,51 @@
+{
+  "id": "cap-6-5-shape",
+  "name": "Equals cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-6-5-code"
+        },
+        "revision": "ead56631261b91af2fac91d2c85fcfa7bf95cde24ce954b5c333f11abcb3581d"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Equals cap/view.bin",
+        "bytes": 43584,
+        "sha256": "d7192ce5944fdd759365c33157dd1040e5ee1312fc8ba747c021b1fb0a564808"
+      },
+      {
+        "path": "cad/Equals cap/part.solids.json",
+        "bytes": 71616,
+        "sha256": "694e6913946b36d0ef80f5d737ef45d70324c594b3742ae67a822a1d8db70c78"
+      },
+      {
+        "path": "cad/Equals cap/shape.json",
+        "bytes": 1304,
+        "sha256": "a523b088c65fa1ce4eb511b597fb8755fdfeeef951cc6c77bf730aeeaca61c5f"
+      },
+      {
+        "path": "cad/Equals cap/part.step",
+        "bytes": 86826,
+        "sha256": "aba0bab0524b0167fbd452fcb5bd359a11534666540a84130fc77c6993e940fd"
+      }
+    ]
+  }
+}

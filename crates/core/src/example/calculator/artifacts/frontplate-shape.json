@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "frontplate-code"
         },
-        "revision": "24d3592e5834ca742a94acf2bdaf87622e9cfed3a20e73dcc0ac22020fdb51b1"
+        "revision": "d08de67e56176217e418ab1f472fd44f5a141e27ab18c9743944ab920d1051b6"
       }
     ],
     "tool": {
@@ -28,23 +28,23 @@
     "files": [
       {
         "path": "cad/Lid/view.bin",
-        "bytes": 75936,
-        "sha256": "debe608a70e4a2f18d265250939a102c0e0329731b0d51ff15186cbaf7b084e4"
+        "bytes": 124608,
+        "sha256": "18b88ef1ebf3efc3a053d66928c7af2c808430e47666db3569de322ca34a6c8c"
       },
       {
         "path": "cad/Lid/part.solids.json",
-        "bytes": 64610,
-        "sha256": "125917842dcf0c93858d7bedca328326700300011657dfc0c06773ce13e9ceb3"
+        "bytes": 129407,
+        "sha256": "46d708e016bf53f79b63f205491f1dd2e8bf74c93c6e5be586eef91ff26878dc"
       },
       {
         "path": "cad/Lid/shape.json",
-        "bytes": 1215,
-        "sha256": "73bb72cb9593df3db79605b7bff22ff817892ac6a101c983791e16418106619a"
+        "bytes": 1235,
+        "sha256": "7d7ec6e3bb8d33604339e3900fa8265d6eaab632e725ca3374b0ad4e1a791e74"
       },
       {
         "path": "cad/Lid/part.step",
-        "bytes": 540274,
-        "sha256": "812c087fd7c9130c19b5d73396bb457a2961150b30ad022ffa3ac5cece499964"
+        "bytes": 597432,
+        "sha256": "76b8cb53b4f1ee56c346970b26122a3c322c7c44c91e1db5230847c862e0506a"
       }
     ]
   }

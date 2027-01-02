@@ -16,8 +16,8 @@
     "files": [
       {
         "path": "cad/Case/Case.js",
-        "bytes": 632,
-        "sha256": "43fe3ce1906d4cdb2717a575226b4e608b5ad74ca0fdce21676b83859e25d7b9"
+        "bytes": 1473,
+        "sha256": "4f725c0adbdfbe6a9a798be0fc1b99da4561e887035400451d802496f577f35b"
       },
       {
         "path": "cad/Case/source.json",

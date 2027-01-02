@@ -1,0 +1,29 @@
+{
+  "id": "cap-1-2-code",
+  "name": "sin cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/sin cap/sin cap.js",
+        "bytes": 1208,
+        "sha256": "cbc815f36d2f8239a556ec3ebcb1182524a010a977a9b68a873d256569ad633f"
+      },
+      {
+        "path": "cad/sin cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

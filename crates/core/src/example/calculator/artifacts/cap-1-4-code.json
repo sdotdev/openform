@@ -1,0 +1,29 @@
+{
+  "id": "cap-1-4-code",
+  "name": "tan cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/tan cap/tan cap.js",
+        "bytes": 1278,
+        "sha256": "38b573ce5f0e78c32ce0f3167eac3cc5fb52ccd525a220cace94ff83c60a200e"
+      },
+      {
+        "path": "cad/tan cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
