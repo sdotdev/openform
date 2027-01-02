@@ -1,0 +1,29 @@
+{
+  "id": "antenna-code",
+  "name": "Antenna, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "antenna"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Antenna/Antenna.js",
+        "bytes": 259,
+        "sha256": "ecb0ba6492df41aea58e295e96fc9ac664f324287cbd43b5281330b20b3784c5"
+      },
+      {
+        "path": "cad/Antenna/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

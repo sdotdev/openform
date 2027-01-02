@@ -1,0 +1,51 @@
+{
+  "id": "screen-shape",
+  "name": "Small screen, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "screen"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "screen-code"
+        },
+        "revision": "b6a13e5fa32f1cce7ff9924aed4a864e69fd81fb4789bfe24fd2e532d855cc54"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Small screen/view.bin",
+        "bytes": 33312,
+        "sha256": "d4dba261239c91c256f0ea4da256b1feaf4065da38dbd006f78048f195f5d0d6"
+      },
+      {
+        "path": "cad/Small screen/part.solids.json",
+        "bytes": 42604,
+        "sha256": "2a576b079709c029b0530b448a101ec3296186d775718e585a38378ece495501"
+      },
+      {
+        "path": "cad/Small screen/shape.json",
+        "bytes": 1361,
+        "sha256": "7df61bee26986b8518d846d9eeafe7a2c8beb659bdb0405dffd990b0006e29c8"
+      },
+      {
+        "path": "cad/Small screen/part.step",
+        "bytes": 76028,
+        "sha256": "cfde1ff40869671d48e9115f5af44aa667a1c7fe49bf56a034aced1044ca680e"
+      }
+    ]
+  }
+}

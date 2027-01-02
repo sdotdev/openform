@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "AI desk robot",
+  "tagline": "Someone to talk to at your desk",
+  "shape": "circle",
+  "letters": "RO",
+  "ink": "#064e3b",
+  "paper": "#ecfdf5",
+  "gap_mm": 4,
+  "card_um": 500
+}

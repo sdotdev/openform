@@ -1,0 +1,64 @@
+{
+  "id": "screen-ground-to-board-gnd-2",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-2"
+  },
+  "colour": "black",
+  "via": [
+    [
+      -18,
+      5,
+      80
+    ],
+    [
+      -27,
+      -3,
+      52
+    ],
+    [
+      -27,
+      -3,
+      40
+    ],
+    [
+      -49.5,
+      -5.5,
+      37.5
+    ],
+    [
+      -52,
+      -8,
+      35
+    ],
+    [
+      -52,
+      -8,
+      30
+    ],
+    [
+      -49.5,
+      -8,
+      27.5
+    ],
+    [
+      -27,
+      -3,
+      22
+    ]
+  ],
+  "via_on": [
+    "head",
+    "turntable",
+    "turntable",
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

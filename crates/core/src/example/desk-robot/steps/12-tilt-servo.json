@@ -1,0 +1,19 @@
+{
+  "title": "Screw in the tipping servo",
+  "instruction": "Push the tipping servo into its seat on the turntable, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "tilt-servo"
+  ],
+  "wires": [
+    "tilt-servo-power-to-battery-plus",
+    "tilt-servo-ground-to-battery-minus",
+    "tilt-servo-signal-to-board-d10"
+  ],
+  "after": [
+    "11-button"
+  ]
+}

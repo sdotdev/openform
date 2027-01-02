@@ -1,0 +1,88 @@
+{
+  "id": "tilt-servo-power-to-battery-plus",
+  "from": {
+    "instance_id": "tilt-servo",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -5.2,
+      0.8,
+      55
+    ],
+    [
+      -7.7,
+      0.8,
+      57.5
+    ],
+    [
+      -15.2,
+      0.8,
+      57.5
+    ],
+    [
+      -17.7,
+      -1.7,
+      55
+    ],
+    [
+      -27,
+      2,
+      40
+    ],
+    [
+      -49.5,
+      7,
+      37.5
+    ],
+    [
+      -52,
+      9.5,
+      35
+    ],
+    [
+      -52,
+      9.5,
+      30
+    ],
+    [
+      -49.5,
+      7,
+      27.5
+    ],
+    [
+      -27,
+      2,
+      22
+    ],
+    [
+      30.5,
+      42,
+      22
+    ],
+    [
+      33,
+      44.5,
+      19.5
+    ]
+  ],
+  "via_on": [
+    "turntable",
+    "turntable",
+    "turntable",
+    "turntable",
+    "turntable",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

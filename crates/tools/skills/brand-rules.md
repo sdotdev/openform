@@ -1,0 +1,9 @@
+A look is one JSON file. The looks to choose from are brand/<n>-<short-name>.json, which the Brand tab shows side by side as soon as each is written. The chosen one is brand.json: change only that file when asked to change the brand, and never write it for a new look.
+
+{"format":1,"name":"Pebble","tagline":"Small keys, big habits","shape":"circle","letters":"P","ink":"#14342b","paper":"#f3efe4","accent":"#d9822b","type_style":"serif","mark":[{"d":"M50 4 C78 4 96 24 96 52 C96 78 76 96 50 96 C22 96 4 78 4 50 C4 22 22 4 50 4 Z","tone":"ink"},{"d":"M30 40 L70 40 L70 60 L30 60 Z","tone":"accent"}],"idea":"A worn stone that sits in the hand.","audience":"People who work at a desk all day.","voice":"Calm and plain, never salesy.","story":"A three key pad for the things you do a hundred times a day.","gap_mm":10,"card_um":500}
+
+- name 60 characters, tagline 80, letters 3, idea 300, audience and voice 200, story 600 at most. Colours as #rrggbb. type_style: "sans", "serif", "rounded" or "mono". Keep gap_mm 10 and card_um 500 unless told.
+- mark: the drawn logo, up to 24 filled pieces in a square from 0 to 100, later ones on top. d holds only M, L, C, Q and Z, absolute, with spaces between figures. No strokes, arcs or text. tone: "ink", "paper" (to cut into ink) or "accent". shape and letters are used only without a mark.
+- A good mark is one idea about this product, in 1 to 5 bold pieces with no detail under 6 units, filling most of the square, and still itself at 16 pixels and in one colour. Not a letter in a circle, a lightbulb or a chip.
+- ink on paper needs a contrast of 4.5 to 1.
+- maker, address, contact, model and rating go on the label: write only what the user gave. Claim nothing about the product that is untested, and do not call a name free to use: the user checks trade marks.

@@ -431,7 +431,7 @@ function AskMe({ ask }: { ask: Ask }) {
         <p className="text-muted-foreground">
           {every
             ? "openform asks before every change and every command."
-            : "openform checks each step and asks only when it could delete your work, leave the project, install, publish, or when it cannot read it. It cannot see what a script does once it runs."}
+            : "Claude Code and Codex use their own auto mode, so you will rarely be asked. For other AIs, openform asks when a step could delete your work, leave the project, install or publish."}
         </p>
       )}
       <Problem error={problem} />

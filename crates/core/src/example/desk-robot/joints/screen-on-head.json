@@ -1,0 +1,9 @@
+{
+  "id": "screen-on-head",
+  "name": "Screen for the eyes on head",
+  "parent": "head",
+  "child": "screen",
+  "moves": {
+    "motion": "fixed"
+  }
+}
