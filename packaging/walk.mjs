@@ -163,8 +163,8 @@ async function startInstalled(program) {
   });
   await until("there is a page", () => browser.contexts()[0]?.pages().length > 0);
   page = browser.contexts()[0].pages()[0];
-  // On a computer that never had openform, it first asks who helps.
-  const skip = page.getByRole("button", { name: "Look around first, without an AI" });
+  // On a computer that never had openform, a box comes first. Its way past has two names, by how far it is.
+  const skip = page.locator("#look-around");
   const start = page.getByRole("heading", { name: "What do you want to make?" });
   await skip.or(start).waitFor({ timeout: 60_000 });
   if (await skip.isVisible()) await skip.click();
@@ -180,6 +180,12 @@ async function close() {
   await browser.close().catch(() => {});
   if (code === "stayed open") app.kill();
   return code;
+}
+
+/** Picks a row of the search that the title bar opens. */
+async function palette(row) {
+  await page.locator('button[aria-keyshortcuts="Control+K Meta+K"]').click();
+  await page.getByRole("option", { name: row, exact: true }).click();
 }
 
 const picture = (name) => page.screenshot({ path: join(out, `${name}.png`) });
@@ -220,30 +226,28 @@ try {
   note("Memory, first screen", await memory());
 
   // Measured early, so that a later step that fails still leaves the figure.
-  await page.getByRole("button", { name: "Open an example" }).click();
+  await palette("Example projects");
+  await page.getByRole("button", { name: "Load Robot arm" }).click();
   await page.getByRole("tab", { name: "3D model", exact: true }).click();
   const model = await memory();
   await picture("1b-the-example-with-its-model");
   note("Memory, one project with the 3D model on screen", { ...model, limit: 350 });
   await page.getByRole("button", { name: CLOSE }).click();
 
-  await page.getByRole("textbox").first().fill("A desk arm that lifts a flag when I press a button");
+  await page.getByRole("textbox", { name: "What do you want to make?" }).fill("A desk arm that lifts a flag when I press a button");
   await page.getByRole("button", { name: "Send message" }).click();
   await page.getByRole("button", { name: CLOSE }).waitFor({ timeout: 30_000 });
   await sleep(2000);
   await picture("2-new-project");
   note("A new project", { screen: await words(), added: traces().filter((path) => !before.includes(path)) });
 
-  const session = page.getByRole("button", { name: "Start a session" });
-  if (await session.isEnabled().catch(() => false)) {
-    await session.click();
-    await sleep(8000);
-  }
+  // The send was the request for a session, so this is what a person without an AI is told.
+  await sleep(6000);
   await picture("3-no-agent");
   note("Asking for an agent with none installed", { screen: await words() });
 
   await page.getByRole("button", { name: CLOSE }).click();
-  // No example comes with the app, so the walk brings the one the tests use.
+  // The examples in the app have no saved result to wait for, so the walk brings the one the tests use.
   const example = join(homedir(), "Documents", "example-arm");
   cpSync(join(root, "tests/fixtures/projects/v2"), example, { recursive: true });
   // "Open a folder" shows Windows' own chooser, which this cannot drive. So the folder is
@@ -252,8 +256,7 @@ try {
     const kept = JSON.parse(localStorage.getItem("openform.recent") ?? "[]");
     localStorage.setItem("openform.recent", JSON.stringify([{ folder, name: "example-arm" }, ...kept]));
   }, example);
-  await page.locator('button[aria-keyshortcuts="Control+K Meta+K"]').click();
-  await page.getByRole("option", { name: "Open example-arm", exact: true }).click();
+  await palette("Open example-arm");
   await page.getByRole("tab", { name: "3D model", exact: true }).click();
   await sleep(2000);
   await picture("4-example-before");
