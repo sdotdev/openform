@@ -1075,6 +1075,16 @@ impl Acp {
             && now
                 .as_deref()
                 .is_none_or(|now| now == "default" || is_off(now));
+        // A model that openform wished for itself, which this program does not have.
+        if self.open.pick_models
+            && self
+                .open
+                .model
+                .as_ref()
+                .is_some_and(|wanted| !offered.iter().any(|one| one.id == *wanted))
+        {
+            self.open.model = None;
+        }
         match &self.open.model {
             Some(model) if is_off(model) => {}
             None if held => {}

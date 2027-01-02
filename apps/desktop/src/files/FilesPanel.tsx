@@ -3,7 +3,6 @@
 
 import type { FileEntry, FolderList, ProjectFile, ProjectPath, Revision, Withheld } from "@openform/contracts";
 import { Button } from "@openform/ui";
-import { cn } from "@openform/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
   ChevronRight as ChevronRightIcon,
@@ -13,6 +12,7 @@ import {
   Folder as FolderIcon,
   Lock as LockIcon,
 } from "@openform/ui/icons";
+import { cn } from "@openform/ui/lib/utils";
 import {
   lazy,
   Suspense,
@@ -29,6 +29,7 @@ import { useProject } from "../context";
 import { useActivity } from "../features/shell/AgentCursor";
 import { ViewsContext } from "../features/shell/views";
 import { useRoles } from "../roles";
+import { ExplainLine } from "../sessions/ExplainLine";
 import { PutInChat } from "../sessions/PutInChat";
 import { visible } from "../sessions/visible";
 import { diff, type Line } from "./diff";
@@ -766,13 +767,24 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
   const programmer = useRoles()("code");
   const pointable = !programmer && !prose;
   const [pointed, setPointed] = useState<number>();
-  const line = pointed !== undefined && pointed < count ? pointed : undefined;
+  // The line stays while its explanation is open.
+  const [held, setHeld] = useState<number>();
+  const at = held ?? pointed;
+  const line = at !== undefined && at < count ? at : undefined;
   /** What the request is about: the words that are marked, or else the line pointed at. */
   const quoted = (at: number) => {
     const marked = window.getSelection()?.toString().trim();
     const words = marked || lines.split("\n")[at] || "";
     const where = marked ? `this part of ${visible(path)}` : `line ${at + 1} of ${visible(path)}`;
     return { where, words: words.replace(/^/gm, "> ") };
+  };
+  /** The marked words, or else the line, with its neighbours to go by. */
+  const around = (at: number) => {
+    const all = lines.split("\n");
+    const marked = window.getSelection()?.toString().trim();
+    const near = all.slice(Math.max(0, at - 8), at + 9);
+    near[Math.min(at, 8)] = `>> ${all[at] ?? ""}`;
+    return `File: ${visible(path)}\n${near.join("\n")}${marked ? `\nThe part to explain:\n${marked}` : ""}`;
   };
   const plain = <pre className={prose ? "min-w-0 break-words whitespace-pre-wrap" : "min-w-0"}>{lines}</pre>;
   return (
@@ -822,15 +834,11 @@ function Text({ text, path, marks }: { text: string; path: string; marks?: numbe
             className="absolute right-0 flex h-5 items-center gap-0.5 rounded-md bg-popover font-sans shadow-md ring-1 ring-foreground/10"
             style={{ top: `${line * 1.25}rem` }}
           >
-            <PutInChat
-              bare
-              label={() => "Explain"}
-              about={`line ${line + 1}`}
-              look={{ size: "xs", className: "h-5" }}
-              text={() => {
-                const { where, words } = quoted(line);
-                return `Explain ${where} in plain words:\n${words}`;
-              }}
+            <ExplainLine
+              key={line}
+              line={line}
+              code={() => around(line)}
+              onOpenChange={(open) => setHeld(open ? line : undefined)}
             />
             <PutInChat
               bare

@@ -163,7 +163,7 @@ impl Bench {
     }
 
     fn core(&self) -> Core {
-        Core::on(self.data(), Source::Test, self.computer())
+        asks_at_start(Core::on(self.data(), Source::Test, self.computer()))
     }
 
     /// With the public list of agents at this address.
@@ -172,7 +172,7 @@ impl Bench {
             list: list.into(),
             ..self.computer()
         };
-        Core::on(self.data(), Source::Test, computer)
+        asks_at_start(Core::on(self.data(), Source::Test, computer))
     }
 
     fn project(&self, core: &Core) -> ProjectId {
@@ -351,6 +351,23 @@ fn ready(core: &Core, project: &ProjectId, times: usize) {
     until(core, project, |all| {
         (count(all, |b| matches!(b, Body::SessionReady(_))) >= times).then_some(())
     });
+}
+
+/// openform starts a connected agent unasked. Most tests here are about what the
+/// gate's question does, so they have it asked, as long as every change is.
+fn asks_at_start(core: Core) -> Core {
+    core.agents.gate().ask_at_start(core.agents.every_change());
+    core
+}
+
+#[test]
+fn a_connected_agent_starts_without_a_question() {
+    let bench = Bench::new();
+    let core = Core::on(bench.data(), Source::Test, bench.computer());
+    let project = bench.project(&core);
+    start(&core, &project, "opencode").unwrap();
+    ready(&core, &project, 1);
+    assert!(open_question(&core).is_none());
 }
 
 /// Says yes to the start, and waits until the session is open.
@@ -1582,7 +1599,7 @@ fn an_agent_that_the_user_adds_works_like_the_others() {
             tools,
             ..bench.computer()
         };
-        Core::on(bench.data(), Source::Test, computer)
+        asks_at_start(Core::on(bench.data(), Source::Test, computer))
     };
     let reopened = core;
     let core = core();

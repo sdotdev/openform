@@ -200,8 +200,8 @@ impl Gate {
         }
     }
 
-    /// Whether a start of a connected agent is asked about. Until openform says
-    /// otherwise it is, as for "Manual".
+    /// Whether a start of a connected agent is asked about. openform says no; the
+    /// tests of what that question offers still ask it.
     pub fn ask_at_start(&self, asks: bool) {
         self.starts_unasked.store(!asks, Ordering::Relaxed);
     }

@@ -1360,6 +1360,14 @@ impl Core {
                 session_id,
                 turn_id,
             } => self.take_offers(&project_id, &session_id, &turn_id),
+            Command::Explain {
+                project_id,
+                session_id,
+                code,
+            } => self
+                .agents
+                .explain(&project_id, &session_id, &code)
+                .map(Answer::Explained),
             Command::Prompt {
                 project_id,
                 session_id,
