@@ -1,0 +1,41 @@
+{
+  "id": "press",
+  "name": "Press the button to get its attention",
+  "boards": [
+    {
+      "instance_id": "board",
+      "firmware": {
+        "artifact_id": "firmware",
+        "version": 1
+      }
+    }
+  ],
+  "start": [
+    {
+      "joint_id": "pan",
+      "position": -45
+    },
+    {
+      "joint_id": "tilt",
+      "position": -25
+    }
+  ],
+  "contact": "is_reported",
+  "inputs": [
+    {
+      "at_seconds": 0.5,
+      "input": {
+        "input": "press",
+        "instance_id": "button"
+      }
+    },
+    {
+      "at_seconds": 0.8,
+      "input": {
+        "input": "let_go",
+        "instance_id": "button"
+      }
+    }
+  ],
+  "seconds": 4
+}

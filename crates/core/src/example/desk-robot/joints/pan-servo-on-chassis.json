@@ -1,0 +1,9 @@
+{
+  "id": "pan-servo-on-chassis",
+  "name": "Turning servo on chassis",
+  "parent": "chassis",
+  "child": "pan-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

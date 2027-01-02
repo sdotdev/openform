@@ -1,0 +1,20 @@
+{
+  "title": "Screw in the turning servo",
+  "instruction": "Push the turning servo into its seat on the base, wires first, and screw it down through its two ears. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver"
+  ],
+  "check": "It does not move when you pull it.",
+  "pieces": [
+    "pan-servo"
+  ],
+  "wires": [
+    "pan-servo-power-to-battery-plus",
+    "pan-servo-ground-to-battery-minus",
+    "board-d9-to-pan-servo-signal",
+    "battery-minus-to-board-gnd-1"
+  ],
+  "after": [
+    "06-board-battery"
+  ]
+}

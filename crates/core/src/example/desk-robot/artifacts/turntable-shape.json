@@ -1,0 +1,51 @@
+{
+  "id": "turntable-shape",
+  "name": "Turntable, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "turntable"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "turntable-code"
+        },
+        "revision": "2fae5f31232fa13ee882a4c450692dd172a87acc61a1bfddd07fd2fc9e6ffbb3"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Turntable/view.bin",
+        "bytes": 11472,
+        "sha256": "74c5d4c9c5bb94db8fb6df438e4853892a4efa1771e18995eddeceb4d8acc0d7"
+      },
+      {
+        "path": "cad/Turntable/part.solids.json",
+        "bytes": 16211,
+        "sha256": "ed628b3e2119f63145dd381ed0447ec2c6085287b5441ea985e47c92affa842c"
+      },
+      {
+        "path": "cad/Turntable/shape.json",
+        "bytes": 1300,
+        "sha256": "5297489494d9db110ec35e9667ba43d2ee50989ac55c39e14b0a957745c100d5"
+      },
+      {
+        "path": "cad/Turntable/part.step",
+        "bytes": 111137,
+        "sha256": "23dfd78c23cf8dff1ad7cec8f47d527f61b5ccfeca4517dcfce16f803223f082"
+      }
+    ]
+  }
+}

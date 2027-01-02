@@ -1,0 +1,65 @@
+{
+  "id": "tilt",
+  "name": "Tip",
+  "parent": "tilt-servo",
+  "child": "head",
+  "moves": {
+    "motion": "turns",
+    "about_mm": [
+      0,
+      0,
+      50
+    ],
+    "axis": [
+      0,
+      1,
+      0
+    ],
+    "lowest": {
+      "state": "known",
+      "number": -25,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "highest": {
+      "state": "known",
+      "number": 25,
+      "unit": "deg",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    },
+    "friction": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    },
+    "to_start": {
+      "state": "unknown",
+      "reason": "Not measured yet."
+    }
+  },
+  "driven_by": {
+    "motor": "tilt-servo",
+    "ratio": 1,
+    "offset": -90,
+    "efficiency": {
+      "state": "known",
+      "number": 1,
+      "unit": "1",
+      "evidence": {
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "source": "Chosen for this example.",
+        "date": "2026-12-31"
+      }
+    }
+  }
+}

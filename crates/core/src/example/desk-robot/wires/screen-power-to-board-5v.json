@@ -1,0 +1,64 @@
+{
+  "id": "screen-power-to-board-5v",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "5v"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -18,
+      7,
+      80
+    ],
+    [
+      -27,
+      -1,
+      52
+    ],
+    [
+      -27,
+      -1,
+      40
+    ],
+    [
+      -49.5,
+      -6,
+      37.5
+    ],
+    [
+      -52,
+      -8.5,
+      35
+    ],
+    [
+      -52,
+      -8.5,
+      30
+    ],
+    [
+      -49.5,
+      -6,
+      27.5
+    ],
+    [
+      -27,
+      -1,
+      22
+    ]
+  ],
+  "via_on": [
+    "head",
+    "turntable",
+    "turntable",
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "pan-servo-ground-to-battery-minus",
+  "from": {
+    "instance_id": "pan-servo",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "colour": "black",
+  "via": [
+    [
+      -5.2,
+      5,
+      17.8
+    ],
+    [
+      -2.7,
+      7.5,
+      17.8
+    ],
+    [
+      9.8,
+      10,
+      17.8
+    ],
+    [
+      12.3,
+      12.5,
+      20.3
+    ],
+    [
+      32.3,
+      27.5,
+      20.3
+    ],
+    [
+      34.8,
+      32.5,
+      10.3
+    ]
+  ]
+}

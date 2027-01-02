@@ -37,6 +37,7 @@ pub const HABITS: Habits = Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
+    own_mode: false,
     wakes: false,
     sends_named_files: false,
     too_new: None,

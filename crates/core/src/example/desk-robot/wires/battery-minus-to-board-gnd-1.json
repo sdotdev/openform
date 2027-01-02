@@ -1,0 +1,24 @@
+{
+  "id": "battery-minus-to-board-gnd-1",
+  "from": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "gnd-1"
+  },
+  "colour": "black",
+  "via": [
+    [
+      34,
+      14.5,
+      11
+    ],
+    [
+      29,
+      -28,
+      16
+    ]
+  ]
+}

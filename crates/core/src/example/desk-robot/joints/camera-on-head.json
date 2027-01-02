@@ -1,0 +1,9 @@
+{
+  "id": "camera-on-head",
+  "name": "Camera on head",
+  "parent": "head",
+  "child": "camera",
+  "moves": {
+    "motion": "fixed"
+  }
+}

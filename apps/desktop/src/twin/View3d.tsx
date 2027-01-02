@@ -1,4 +1,5 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
+import { entryOf } from "@openform/library";
 import { add, type Frame, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
@@ -55,6 +56,7 @@ import { viewKey } from "./keys";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
+import { picture } from "./Shown";
 import { type CutAt, type Places, View } from "./scene";
 import { Undrawn, useUndrawn } from "./Undrawn";
 import { useTwin } from "./use-twin";
@@ -310,6 +312,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       if (preview) {
         view.place({ ...recorded, ...preview.places }, false, true);
         view.glow(new Map());
+        view.screens(new Map());
         view.touching(new Set());
         touched = "";
         return;
@@ -317,6 +320,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       if (tried) {
         view.place({ ...recorded, ...tried }, false, true);
         view.glow(new Map());
+        view.screens(new Map());
         view.touching(new Set());
         touched = "";
         return;
@@ -330,6 +334,18 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         ),
       );
       view.glow(lights);
+      view.screens(
+        new Map(
+          Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) => {
+            const part = project.instances.find((i) => i.id === id)?.part_id;
+            const known = project.parts.find((p) => p.id === part);
+            // Only the library's small screen, whose lit area is known.
+            return known && reading.kind === "pixels" && reading.on && entryOf(known)?.id === "oled-128x64"
+              ? [[id, picture(reading)] as const]
+              : [];
+          }),
+        ),
+      );
       view.arena(frame?.arena_mm);
       view.strings(strung(project, frame?.lines, recorded));
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
