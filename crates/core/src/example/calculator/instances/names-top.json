@@ -1,0 +1,20 @@
+{
+  "id": "names-top",
+  "part_id": "names-top",
+  "name": "Key names, top",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

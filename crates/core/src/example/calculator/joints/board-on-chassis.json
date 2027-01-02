@@ -1,0 +1,9 @@
+{
+  "id": "board-on-chassis",
+  "name": "Uno on chassis",
+  "parent": "chassis",
+  "child": "board",
+  "moves": {
+    "motion": "fixed"
+  }
+}

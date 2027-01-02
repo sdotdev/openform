@@ -1,0 +1,29 @@
+{
+  "id": "names-bottom-code",
+  "name": "Key names, bottom, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "names-bottom"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Key names, bottom/Key names, bottom.js",
+        "bytes": 3565,
+        "sha256": "0347fa6ddeb6d84eb61f8bd37b35197a0b3d78e9a00949a43a69151503d36c06"
+      },
+      {
+        "path": "cad/Key names, bottom/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

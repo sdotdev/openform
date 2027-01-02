@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Calculator",
+  "tagline": "Sums, worked out",
+  "shape": "square",
+  "letters": "CA",
+  "ink": "#1e3a8a",
+  "paper": "#eff6ff",
+  "gap_mm": 4,
+  "card_um": 500
+}

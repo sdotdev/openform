@@ -1,0 +1,10 @@
+{
+  "title": "Fit the Uno and plug in",
+  "instruction": "Set the Uno in the case, USB towards the slot, and glue it down. Push each long wire's end into its pin, as shown.",
+  "pieces": [
+    "board"
+  ],
+  "after": [
+    "15-screen"
+  ]
+}

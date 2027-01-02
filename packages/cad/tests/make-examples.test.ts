@@ -12,6 +12,7 @@ import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
 import { madeFor } from "../../materials/src/mass.ts";
 import { DEFAULT_PRINT } from "../../materials/src/print.ts";
+import { calculator } from "../examples/calculator.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
 import { deskRobot } from "../examples/desk-robot.ts";
@@ -557,7 +558,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart, deskRobot].filter(
+      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart, deskRobot, calculator].filter(
         (m) => !process.env.ONLY || m.key === process.env.ONLY,
       ))
         await write(made, client);

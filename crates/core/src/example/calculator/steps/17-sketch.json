@@ -1,0 +1,11 @@
+{
+  "title": "Load the sketch",
+  "instruction": "Plug the Uno into the computer by USB and load the sketch.",
+  "action": {
+    "do": "plug",
+    "into": "board"
+  },
+  "after": [
+    "16-board"
+  ]
+}

@@ -1,0 +1,726 @@
+// A scientific calculator that is all in its Arduino: 30 push buttons wired as a matrix of six
+// rows and five columns, and a 0.96 inch screen. z is up, the screen is towards +y. Sizes are in mm.
+import type { Definition } from "../tests/make-examples.test.ts";
+
+// Each key: its name in the app, the words under it, and the words over it for after SHIFT.
+const KEYS: [name: string, label: string, shifted?: string][][] = [
+  [
+    ["SHIFT", "SHIFT"],
+    ["sin", "sin", "asin"],
+    ["cos", "cos", "acos"],
+    ["tan", "tan", "atan"],
+    ["Power", "^", "x!"],
+  ],
+  [
+    ["Open bracket", "(", "π"],
+    ["Close bracket", ")", "e"],
+    ["Square root", "√", "x²"],
+    ["ln", "ln", "e^x"],
+    ["log", "log", "10^x"],
+  ],
+  [
+    ["7", "7"],
+    ["8", "8"],
+    ["9", "9"],
+    ["Delete", "DEL"],
+    ["Clear", "AC"],
+  ],
+  [
+    ["4", "4"],
+    ["5", "5"],
+    ["6", "6"],
+    ["Times", "×"],
+    ["Divide", "÷"],
+  ],
+  [
+    ["1", "1"],
+    ["2", "2"],
+    ["3", "3"],
+    ["Plus", "+"],
+    ["Minus", "-"],
+  ],
+  [
+    ["0", "0"],
+    ["Point", "."],
+    ["Negative", "(-)"],
+    ["Ans", "Ans"],
+    ["Equals", "="],
+  ],
+];
+const ACROSS = [-30, -15, 0, 15, 30];
+const DOWN = [22, 9, -4, -17, -30, -43];
+const LID = 28;
+// A button's legs lie here: its body fills a square hole in the lid, and its cap stands 1.6 out.
+const BUTTON_Z = LID - 2.7;
+const SCREEN_Y = 46;
+const CORNERS: [number, number][] = [
+  [-38, 60],
+  [38, 60],
+  [-38, -52],
+  [38, -52],
+];
+
+// The letters on the lid, 3 dots wide and 5 high, one number for each row from the top.
+const DOTS: Record<string, string> = {
+  "0": "75557",
+  "1": "26227",
+  "2": "71747",
+  "3": "71717",
+  "4": "55711",
+  "5": "74717",
+  "6": "74757",
+  "7": "71111",
+  "8": "75757",
+  "9": "75717",
+  A: "75755",
+  C: "74447",
+  D: "65556",
+  E: "74747",
+  F: "74744",
+  H: "55755",
+  I: "72227",
+  L: "44447",
+  S: "74717",
+  T: "72222",
+  a: "03553",
+  c: "03443",
+  e: "02743",
+  g: "03571",
+  i: "20222",
+  l: "62227",
+  n: "06555",
+  o: "02552",
+  s: "03637",
+  t: "27221",
+  x: "05225",
+  "^": "25000",
+  "!": "22202",
+  "²": "62470",
+  "(": "12221",
+  ")": "42224",
+  "-": "00700",
+  "+": "02720",
+  "=": "07070",
+  ".": "00002",
+  "×": "05250",
+  "÷": "20702",
+  "√": "11562",
+  π: "07555",
+};
+const DOT = 0.6;
+
+// The boxes of some words with their middle at x, y: one box for each run of dots in a row.
+function letters(text: string, x: number, y: number): string[] {
+  const chars = [...text];
+  const left = x - ((chars.length * 4 - 1) * DOT) / 2;
+  return chars.flatMap((char, n) =>
+    [...DOTS[char]!].flatMap((digit, row) => {
+      const bits = Number(digit).toString(2).padStart(3, "0");
+      return [...bits.matchAll(/1+/g)].map((run) => {
+        const x1 = left + (n * 4 + run.index) * DOT;
+        const y1 = y + (2.5 - row - 1) * DOT;
+        const at = (v: number) => v.toFixed(2);
+        return `[${at(x1)}, ${at(y1)}, ${at(x1 + run[0].length * DOT)}, ${at(y1 + DOT)}]`;
+      });
+    }),
+  );
+}
+
+// The names are printed in a few pieces, as the solids of one piece may hold no more than about 1 MB.
+type Print = { id: string; name: string; colour: string; rows: number[]; shifted: boolean };
+const black = (id: string, name: string, rows: number[]) => ({ id, name, colour: "#17181c", rows, shifted: false });
+const orange = (id: string, name: string, rows: number[]) => ({ id, name, colour: "#a86b00", rows, shifted: true });
+const PRINTS: Print[] = [
+  black("names-top", "Key names, top", [0]),
+  black("names-middle", "Key names, middle", [1, 2]),
+  black("names-bottom", "Key names, bottom", [3, 4, 5]),
+  orange("shifts-top", "Shift names, top", [0]),
+  orange("shifts-second", "Shift names, second", [1]),
+];
+const words = ({ rows, shifted }: Print) =>
+  rows.flatMap((r) =>
+    KEYS[r]!.flatMap((key, c) => {
+      const text = key[shifted ? 2 : 1];
+      return text ? letters(text, ACROSS[c]!, DOWN[r]! + (shifted ? 5 : -5.4)) : [];
+    }),
+  );
+
+const printed = (name: string, colour: string, boxes: string[]) => `// ${name}, raised 0.4 on the lid.
+function main(cad) {
+  const dots = [
+    ${boxes.join(",\n    ")},
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, ${LID}], [x2, y2, ${LID + 0.4}]));
+  // Joined in pairs, which is much quicker than one at a time.
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [{ shape: shapes[0], name: "${name}", colour: "${colour}" }];
+}
+`;
+
+const SKETCH = `// A scientific calculator. 30 keys are a matrix: 6 rows on pins 2 to 7 and 5 columns on pins
+// 8 to 12. The screen is a 128 by 64 SSD1306 on the I2C pins. Angles are in degrees.
+
+const byte ROWS[6] = {2, 3, 4, 5, 6, 7};
+const byte COLS[5] = {8, 9, 10, 11, 12};
+const byte SCREEN = 0x3C;
+
+// What the keys put in the sum. Digits and signs are themselves; the rest are the letters below.
+// s c t: sin cos tan, S C T: their inverses, q: root, l g: ln log, E X: e^ 10^,
+// p e: pi and e, A: Ans, Q: squared, n: a minus sign.
+const char PLAIN[6][5] = {
+  {'H', 's', 'c', 't', '^'}, {'(', ')', 'q', 'l', 'g'}, {'7', '8', '9', 'D', 'K'},
+  {'4', '5', '6', '*', '/'}, {'1', '2', '3', '+', '-'}, {'0', '.', 'n', 'A', '='}};
+const char SHIFTED[6][5] = {
+  {'H', 'S', 'C', 'T', '!'}, {'p', 'e', 'Q', 'E', 'X'}, {'7', '8', '9', 'D', 'K'},
+  {'4', '5', '6', '*', '/'}, {'1', '2', '3', '+', '-'}, {'0', '.', 'n', 'A', '='}};
+
+// The screen's letters, 5 dots wide: one byte for each column, the top dot in the low bit.
+const char HAVE[] PROGMEM = " 0123456789+-*/().^!=ABDEGHIMNRSabcdeghilmnoprstuxy_";
+const byte FONT[][5] PROGMEM = {
+  {0x00,0x00,0x00,0x00,0x00}, {0x3E,0x51,0x49,0x45,0x3E}, {0x00,0x42,0x7F,0x40,0x00},
+  {0x42,0x61,0x51,0x49,0x46}, {0x21,0x41,0x45,0x4B,0x31}, {0x18,0x14,0x12,0x7F,0x10},
+  {0x27,0x45,0x45,0x45,0x39}, {0x3C,0x4A,0x49,0x49,0x30}, {0x01,0x71,0x09,0x05,0x03},
+  {0x36,0x49,0x49,0x49,0x36}, {0x06,0x49,0x49,0x29,0x1E}, {0x08,0x08,0x3E,0x08,0x08},
+  {0x08,0x08,0x08,0x08,0x08}, {0x22,0x14,0x08,0x14,0x22}, {0x08,0x08,0x2A,0x08,0x08},
+  {0x00,0x1C,0x22,0x41,0x00}, {0x00,0x41,0x22,0x1C,0x00}, {0x00,0x60,0x60,0x00,0x00},
+  {0x04,0x02,0x01,0x02,0x04}, {0x00,0x00,0x5F,0x00,0x00}, {0x14,0x14,0x14,0x14,0x14},
+  {0x7E,0x11,0x11,0x11,0x7E}, {0x7F,0x49,0x49,0x49,0x36}, {0x7F,0x41,0x41,0x22,0x1C},
+  {0x7F,0x49,0x49,0x49,0x41}, {0x3E,0x41,0x49,0x49,0x7A}, {0x7F,0x08,0x08,0x08,0x7F},
+  {0x00,0x41,0x7F,0x41,0x00}, {0x7F,0x02,0x0C,0x02,0x7F}, {0x7F,0x04,0x08,0x10,0x7F},
+  {0x7F,0x09,0x19,0x29,0x46}, {0x46,0x49,0x49,0x49,0x31}, {0x20,0x54,0x54,0x54,0x78},
+  {0x7F,0x48,0x44,0x44,0x38}, {0x38,0x44,0x44,0x44,0x20}, {0x38,0x44,0x44,0x48,0x7F},
+  {0x38,0x54,0x54,0x54,0x18}, {0x0C,0x52,0x52,0x52,0x3E}, {0x7F,0x08,0x04,0x04,0x78},
+  {0x00,0x44,0x7D,0x40,0x00}, {0x00,0x41,0x7F,0x40,0x00}, {0x7C,0x04,0x18,0x04,0x78},
+  {0x7C,0x08,0x04,0x04,0x78}, {0x38,0x44,0x44,0x44,0x38}, {0x7C,0x14,0x14,0x14,0x08},
+  {0x7C,0x08,0x04,0x04,0x08}, {0x48,0x54,0x54,0x54,0x20}, {0x04,0x3F,0x44,0x40,0x20},
+  {0x3C,0x40,0x40,0x20,0x7C}, {0x44,0x28,0x10,0x28,0x44}, {0x0C,0x50,0x50,0x50,0x3C},
+  {0x40,0x40,0x40,0x40,0x40}};
+// Signs that are not in plain text, by the codes 1 to 5: root, pi, times, divide, squared.
+const byte SIGNS[][5] PROGMEM = {
+  {0x10,0x20,0x7F,0x01,0x01}, {0x44,0x3C,0x04,0x7C,0x44}, {0x22,0x14,0x08,0x14,0x22},
+  {0x08,0x08,0x2A,0x08,0x08}, {0x00,0x19,0x15,0x12,0x00}};
+
+char sum[49];        // the keys of the sum, one letter each
+byte length = 0;
+char result[17] = "";
+float ans = 0;
+bool shift = false, done = false;
+char screen[8][22];  // what each band of the screen says
+byte wide = 0;       // the band drawn twice as large
+char held = 0, seen = 0;
+
+void twi(byte control) {
+  TWCR = control | _BV(TWINT) | _BV(TWEN);
+  while (!(TWCR & _BV(TWINT))) {}
+}
+void send(byte value) {
+  TWDR = value;
+  twi(0);
+}
+void begin(byte kind) {
+  twi(_BV(TWSTA));
+  send(SCREEN << 1);
+  send(kind);  // 0x00 for commands, 0x40 for dots
+}
+void end() {
+  TWCR = _BV(TWINT) | _BV(TWEN) | _BV(TWSTO);
+  while (TWCR & _BV(TWSTO)) {}
+}
+
+byte dots(char c, byte column) {
+  if (c >= 1 && c <= 5) return pgm_read_byte(&SIGNS[c - 1][column]);
+  const char *at = strchr_P(HAVE, c);
+  return at ? pgm_read_byte(&FONT[at - HAVE][column]) : 0;
+}
+
+// Band 5 and 6 hold the answer, twice as large; the others are one line of 21 letters each.
+void draw() {
+  begin(0x00);
+  send(0x21); send(0); send(127);
+  send(0x22); send(0); send(7);
+  end();
+  begin(0x40);
+  for (byte band = 0; band < 8; band++) {
+    bool large = band == 5 || band == 6;
+    const char *text = screen[large ? 5 : band];
+    for (byte x = 0; x < 128; x++) {
+      byte cell = large ? 12 : 6;
+      byte n = x / cell, column = (x % cell) / (large ? 2 : 1);
+      byte bits = 0;
+      if (n < strlen(text) && column < 5) bits = dots(text[n], column);
+      if (large) {
+        byte half = band == 5 ? bits : bits >> 4;
+        bits = 0;
+        for (byte i = 0; i < 4; i++)
+          if (half & (1 << i)) bits |= 3 << (i * 2);
+      }
+      send(bits);
+    }
+  }
+  end();
+}
+
+// How a letter of the sum is shown.
+const __FlashStringHelper *shown(char k) {
+  switch (k) {
+    case 's': return F("sin(");
+    case 'c': return F("cos(");
+    case 't': return F("tan(");
+    case 'S': return F("asin(");
+    case 'C': return F("acos(");
+    case 'T': return F("atan(");
+    case 'q': return F("\\1(");
+    case 'l': return F("ln(");
+    case 'g': return F("log(");
+    case 'E': return F("e^(");
+    case 'X': return F("10^(");
+    case 'p': return F("\\2");
+    case 'A': return F("Ans");
+    case 'Q': return F("\\5");
+    case '*': return F("\\3");
+    case '/': return F("\\4");
+    case 'n': return F("-");
+    default: return 0;
+  }
+}
+
+// The two lines of the sum: the last 41 letters of it, with the cursor after them.
+void show() {
+  char line[200];
+  byte n = 0;
+  for (byte i = 0; i < length; i++) {
+    const __FlashStringHelper *word = shown(sum[i]);
+    if (word) {
+      strcpy_P(line + n, (PGM_P)word);
+      n += strlen(line + n);
+    } else {
+      line[n++] = sum[i];
+    }
+  }
+  if (!done) line[n++] = '_';
+  line[n] = 0;
+  const char *from = line + (n > 42 ? n - 42 : 0);
+  memset(screen, 0, sizeof screen);
+  strcpy(screen[0], "DEG");
+  if (shift) strcpy(screen[0], "DEG     SHIFT");
+  strncpy(screen[2], from, 21);
+  if (strlen(from) > 21) strncpy(screen[3], from + 21, 21);
+  // The answer stands at the right.
+  byte pad = 10 - min((size_t)10, strlen(result));
+  memset(screen[5], ' ', pad);
+  strncpy(screen[5] + pad, result, 10);
+  draw();
+}
+
+// The sum is read from left to right, and binds as a pocket calculator does:
+// brackets and functions, then ^ ! and squared, then a minus sign, then times and divide.
+const char *p;
+bool bad;
+
+float total();
+
+float number() {
+  float v = 0, place = 0;
+  bool any = false;
+  for (; isdigit(*p) || *p == '.'; p++) {
+    if (*p == '.') {
+      if (place) bad = true;
+      place = 1;
+      continue;
+    }
+    any = true;
+    if (place) {
+      place *= 10;
+      v += (*p - '0') / place;
+    } else {
+      v = v * 10 + (*p - '0');
+    }
+  }
+  if (!any) bad = true;
+  return v;
+}
+
+float whole(float v) {
+  // A sine of 180 degrees is 0, not what is left over from rounding.
+  return fabs(v) < 1e-6 ? 0 : v;
+}
+
+float one() {
+  char k = *p;
+  if (isdigit(k) || k == '.') return number();
+  if (!k) {
+    bad = true;
+    return 0;
+  }
+  p++;
+  if (k == 'p') return PI;
+  if (k == 'e') return 2.7182818;
+  if (k == 'A') return ans;
+  if (!strchr("(sctSCTqlgEX", k)) {
+    bad = true;
+    return 0;
+  }
+  float v = total();
+  if (*p == ')') p++;  // a bracket left open is closed at the end
+  switch (k) {
+    case 's': return whole(sin(v * DEG_TO_RAD));
+    case 'c': return whole(cos(v * DEG_TO_RAD));
+    case 't': return fabs(fmod(v, 180)) == 90 ? INFINITY : whole(tan(v * DEG_TO_RAD));
+    case 'S': return asin(v) * RAD_TO_DEG;
+    case 'C': return acos(v) * RAD_TO_DEG;
+    case 'T': return atan(v) * RAD_TO_DEG;
+    case 'q': return sqrt(v);
+    case 'l': return log(v);
+    case 'g': return log10(v);
+    case 'E': return exp(v);
+    case 'X': return pow(10, v);
+    default: return v;
+  }
+}
+
+float factorial(float v) {
+  if (v < 0 || v > 33 || v != floor(v)) return NAN;
+  float f = 1;
+  for (byte i = 2; i <= v; i++) f *= i;
+  return f;
+}
+
+float signedValue();
+
+float power() {
+  float v = one();
+  while (*p == '!' || *p == 'Q') v = *p++ == '!' ? factorial(v) : v * v;
+  if (*p == '^') {
+    p++;
+    v = pow(v, signedValue());
+  }
+  return v;
+}
+
+float signedValue() {
+  if (*p == 'n' || *p == '-') {
+    p++;
+    return -signedValue();
+  }
+  return power();
+}
+
+float product() {
+  float v = signedValue();
+  for (;;) {
+    char k = *p;
+    if (k == '*') { p++; v *= signedValue(); }
+    else if (k == '/') { p++; v /= signedValue(); }
+    else if (k && strchr("(sctSCTqlgEXpeA", k)) v *= power();  // 2pi, 3(4+1)
+    else return v;
+  }
+}
+
+float total() {
+  float v = product();
+  while (*p == '+' || *p == '-') {
+    char k = *p++;
+    float w = product();
+    v = k == '+' ? v + w : v - w;
+  }
+  return v;
+}
+
+// Seven figures at most, and ten letters, which is what fits on the screen.
+void write(float v) {
+  float size = fabs(v);
+  if (size >= 1e7 || (size < 1e-4 && size > 0)) {
+    dtostre(v, result, 3, 0);
+    return;
+  }
+  int places = size == 0 ? 0 : 6 - (int)floor(log10(size));
+  dtostrf(v, 1, constrain(places, 0, 7), result);
+  if (strchr(result, '.')) {
+    char *last = result + strlen(result) - 1;
+    while (*last == '0') *last-- = 0;
+    if (*last == '.') *last = 0;
+  }
+}
+
+void solve() {
+  if (!length) return;
+  sum[length] = 0;
+  p = sum;
+  bad = false;
+  float v = total();
+  done = true;
+  if (bad || *p) strcpy(result, "Bad input");
+  else if (isnan(v) || isinf(v)) strcpy(result, "Math error");
+  else {
+    ans = v;
+    write(v);
+  }
+  Serial.println(result);
+}
+
+void press(char k) {
+  if (k == 'H') {
+    shift = !shift;
+  } else {
+    shift = false;
+    if (k == 'K') {
+      length = 0;
+      result[0] = 0;
+      done = false;
+    } else if (k == '=') {
+      solve();
+    } else if (k == 'D') {
+      if (length && !done) length--;
+      done = false;
+      result[0] = 0;
+    } else {
+      // After an answer, a sign goes on from it and anything else starts a new sum.
+      if (done) {
+        length = 0;
+        if (strchr("+-*/^!Q", k)) sum[length++] = 'A';
+        done = false;
+        result[0] = 0;
+      }
+      if (length < 48) sum[length++] = k;
+    }
+  }
+  show();
+}
+
+// Which key is down: one column at a time is pulled low, and the rows are read.
+char scan() {
+  char found = 0;
+  for (byte c = 0; c < 5; c++) {
+    pinMode(COLS[c], OUTPUT);
+    digitalWrite(COLS[c], LOW);
+    delayMicroseconds(5);
+    for (byte r = 0; r < 6; r++)
+      if (digitalRead(ROWS[r]) == LOW) found = r * 5 + c + 1;
+    pinMode(COLS[c], INPUT);
+  }
+  return found;
+}
+
+void setup() {
+  for (byte r = 0; r < 6; r++) pinMode(ROWS[r], INPUT_PULLUP);
+  pinMode(SDA, INPUT_PULLUP);
+  pinMode(SCL, INPUT_PULLUP);
+  Serial.begin(9600);
+  TWBR = 12;  // 400 kHz
+  begin(0x00);
+  send(0x20); send(0x00);  // dots go across, then down
+  send(0xA1); send(0xC8);  // the right way up
+  send(0x8D); send(0x14);  // make the voltage for the screen
+  send(0xAF);              // on
+  end();
+  show();
+}
+
+void loop() {
+  // A key counts once it reads the same twice, 10 ms apart, and once for each press.
+  char now = scan();
+  if (now == seen && now != held) {
+    held = now;
+    if (now) {
+      byte r = (now - 1) / 5, c = (now - 1) % 5;
+      press(shift ? SHIFTED[r][c] : PLAIN[r][c]);
+    }
+  }
+  seen = now;
+  delay(10);
+}
+`;
+
+const id = (r: number, c: number) => `key-${r + 1}-${c + 1}`;
+const pieces: Definition["pieces"] = [
+  ["board", "arduino-uno-r3", "Uno", [-26.67, 56, 3], [0, 0, -Math.SQRT1_2, Math.SQRT1_2]],
+  ["screen", "oled-128x64", "Screen", [0, SCREEN_Y - 2.03, LID - 3.1]],
+  ...KEYS.flatMap((row, r) =>
+    row.map(([name], c): Definition["pieces"][number] => [
+      id(r, c),
+      "push-button",
+      `${name} key`,
+      [ACROSS[c]!, DOWN[r]!, BUTTON_Z],
+    ]),
+  ),
+];
+
+// Rows run from key to key across the calculator, and columns down it. Every wire stays under
+// the keys' pins, clear of the lid just above them.
+const UNDER = BUTTON_Z - 4;
+const rowWires = KEYS.map((row, r) =>
+  row.map((_, c): Definition["wires"][number] => {
+    const [x, y] = [ACROSS[c]!, DOWN[r]! + 2.25];
+    return c
+      ? [`${id(r, c - 1)}.a2`, `${id(r, c)}.a1`, "white", [[x - 7.5, y, UNDER]]]
+      : [`board.d${r + 2}`, `${id(r, c)}.a1`, "white", [[x - 3.25, y, UNDER]]];
+  }),
+);
+const columnWires = ACROSS.map((x, c) =>
+  DOWN.map((y, r): Definition["wires"][number] =>
+    r
+      ? [`${id(r - 1, c)}.b2`, `${id(r, c)}.b1`, "yellow", [[x + 4.5, y + 4, UNDER]]]
+      : [`board.d${c + 8}`, `${id(0, c)}.b1`, "yellow", [[x - 3.25, y - 2.25, UNDER]]],
+  ),
+);
+const screenWires = (
+  [
+    ["power", "5v", "red", -3.81],
+    ["ground", "gnd-1", "black", -1.27],
+    ["clock", "a5", "green", 1.27],
+    ["data", "a4", "blue", 3.81],
+  ] as const
+).map(([from, to, colour, x]): Definition["wires"][number] => [
+  `screen.${from}`,
+  `board.${to}`,
+  colour,
+  [[x, SCREEN_Y + 9.47, UNDER]],
+]);
+const wires = [...rowWires.flat(), ...columnWires.flat(), ...screenWires];
+const named = (list: Definition["wires"]) => list.map(([from, to]) => `${from}>${to}`);
+
+const steps: NonNullable<Definition["steps"]> = [
+  {
+    slug: "print",
+    title: "Print the case",
+    instruction: "Print the case, the lid, and the key names in their own colours.",
+    pieces: ["chassis"],
+  },
+  {
+    slug: "cut",
+    title: "Cut and strip the wires",
+    instruction:
+      "Cut 64 lengths of thin wire: white for rows, yellow for columns, and four for the screen. Strip 3 mm at each end.",
+    wires: named(wires),
+  },
+  {
+    slug: "lid",
+    title: "Lay the lid face down",
+    instruction: "Turn the printed lid over. The buttons go into its square holes from this side.",
+    pieces: ["frontplate", ...PRINTS.map((p) => p.id)],
+  },
+  ...rowWires.map((row, r) => ({
+    slug: `row-${r + 1}`,
+    title: `Fit and solder row ${r + 1}`,
+    instruction: `Push the five buttons of row ${r + 1} into their holes, legs pointing left and right, with a dab of glue. Join their upper legs from key to key with white wire. Leave the first wire long, for pin D${r + 2}.`,
+    pieces: KEYS[r]!.map((_, c) => id(r, c)),
+    wires: named(row),
+    action: { do: "solder", at: id(r, 0) },
+  })),
+  ...columnWires.map((column, c) => ({
+    slug: `column-${c + 1}`,
+    title: `Solder column ${c + 1}`,
+    instruction: `Join the lower legs of column ${c + 1} from key to key with yellow wire. Leave the first wire long, for pin D${c + 8}.`,
+    wires: named(column),
+    action: { do: "solder", at: id(0, c) },
+  })),
+  {
+    slug: "screen",
+    title: "Fit the screen",
+    instruction:
+      "Set the screen in the lid's window from below, screw its corners down with M2.5 screws and solder its four wires.",
+    pieces: ["screen"],
+    wires: named(screenWires),
+    action: { do: "solder", at: "screen" },
+  },
+  {
+    slug: "board",
+    title: "Fit the Uno and plug in",
+    instruction:
+      "Set the Uno in the case, USB towards the slot, and glue it down. Push each long wire's end into its pin, as shown.",
+    pieces: ["board"],
+  },
+  {
+    slug: "sketch",
+    title: "Load the sketch",
+    instruction: "Plug the Uno into the computer by USB and load the sketch.",
+    action: { do: "plug", into: "board" },
+  },
+  {
+    slug: "close",
+    title: "Close the case",
+    instruction:
+      "Set the lid on the case, with no wire under its edge, and drive a screw into each corner. Press 7 × 6 = and see 42.",
+  },
+];
+
+const corners = `[${CORNERS.map(([x, y]) => `[${x}, ${y}]`).join(", ")}]`;
+
+export const calculator: Definition = {
+  key: "calculator",
+  name: "Calculator",
+  tagline: "A scientific calculator",
+  summary:
+    "A pocket scientific calculator with 30 keys and a small screen: sums with brackets, trigonometry, logarithms, roots and powers. It needs no app. All of it is in the Arduino's sketch.",
+  brand: { tagline: "Sums, worked out", shape: "square", letters: "CA", ink: "#1e3a8a", paper: "#eff6ff" },
+  brief: `# Calculator
+
+A scientific calculator. Press the keys on the model, or in the list of parts, and read the screen. It needs no app: the sketch on the Uno does all of it.
+
+## Keys
+
+The words under a key are what it does. The yellow words over it are what it does after **SHIFT**. Angles are in degrees.
+
+Brackets that are left open are closed at \`=\`. A sign typed after an answer goes on from that answer. \`Ans\` is the last answer.
+
+Answers have up to seven figures. The Uno's numbers are no finer than that. Very large and very small ones are written as \`1.235e+07\`.
+
+## How it is wired
+
+The 30 keys are a matrix: six rows on D2 to D7 and five columns on D8 to D12. The sketch pulls one column low at a time and reads the rows. There are no diodes, so hold one key at a time.
+
+The screen is on A4 and A5, and takes 5 V from the Uno. The calculator takes its power from the USB socket.
+
+This is an example that came with openform.`,
+  use: "Plug the Uno into USB, press 7 × 6 = and read 42.",
+  chassis: {
+    name: "Case",
+    code: `// A tray that holds the Uno, with a post in each corner for the lid's screws. All sizes are in
+// mm, z is up, and the screen is towards +y.
+function main(cad) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  // The slot in the top wall is for the USB cable.
+  let tray = box(-43, 43, -57, 65, 0, ${LID - 2}).cut(box(-40.5, 40.5, -54.5, 62.5, 3, ${LID - 1})).cut(box(4, 19, 61, 66, 3, 17));
+  for (const [x, y] of ${corners}) {
+    const post = cad.makeCylinder(3.5, ${LID - 5}, [x, y, 3]).cut(cad.makeCylinder(1.1, 10, [x, y, ${LID - 10}]));
+    tray = tray.fuse(post);
+  }
+  return tray;
+}
+`,
+  },
+  custom: [
+    {
+      id: "frontplate",
+      name: "Lid",
+      code: `// The lid: a square hole for each key, and a window for the screen with its board's seat under it.
+function main(cad) {
+  const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
+  let lid = box(-43, 43, -57, 65, ${LID - 2}, ${LID});
+  for (const y of [${DOWN.join(", ")}]) {
+    for (const x of [${ACROSS.join(", ")}]) lid = lid.cut(box(x - 3.1, x + 3.1, y - 3.1, y + 3.1, ${LID - 3}, ${LID + 1}));
+  }
+  lid = lid.cut(box(-13.6, 13.6, ${SCREEN_Y - 11.8}, ${SCREEN_Y + 7.8}, ${LID - 3}, ${LID + 1}));
+  lid = lid.cut(box(-20.8, 20.8, ${SCREEN_Y - 15.3}, ${SCREEN_Y + 11.3}, ${LID - 3}, ${LID - 1.5}));
+  for (const x of [-17.5, 17.5]) {
+    for (const y of [${SCREEN_Y - 12.03}, ${SCREEN_Y + 7.97}]) lid = lid.cut(cad.makeCylinder(1.1, 2.1, [x, y, ${LID - 2}]));
+  }
+  for (const [x, y] of ${corners}) lid = lid.cut(cad.makeCylinder(1.6, 4, [x, y, ${LID - 3}]));
+  return [{ shape: lid, name: "Lid", colour: "#d9d6cc" }];
+}
+`,
+    },
+    ...PRINTS.map((p) => ({ id: p.id, name: p.name, code: printed(p.name, p.colour, words(p)) })),
+  ],
+  on: Object.fromEntries(
+    [...PRINTS.map((p) => p.id), ...pieces.slice(1).map(([piece]) => piece)].map((p) => [p, "frontplate"]),
+  ),
+  places: {
+    screen: { power: [-3.81, 11.5, 0], ground: [-1.27, 11.5, 0], clock: [1.27, 11.5, 0], data: [3.81, 11.5, 0] },
+  },
+  pieces,
+  wires,
+  steps,
+  sketch: SKETCH,
+  run: { name: "Type your own sums", inputs: [], seconds: 4 },
+};

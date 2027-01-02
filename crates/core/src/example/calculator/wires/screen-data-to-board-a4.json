@@ -1,0 +1,19 @@
+{
+  "id": "screen-data-to-board-a4",
+  "from": {
+    "instance_id": "screen",
+    "pin_id": "data"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "a4"
+  },
+  "colour": "blue",
+  "via": [
+    [
+      3.81,
+      55.47,
+      21.3
+    ]
+  ]
+}

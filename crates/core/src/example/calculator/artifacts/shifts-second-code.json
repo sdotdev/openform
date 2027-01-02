@@ -1,0 +1,29 @@
+{
+  "id": "shifts-second-code",
+  "name": "Shift names, second, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "shifts-second"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Shift names, second/Shift names, second.js",
+        "bytes": 2352,
+        "sha256": "6e71063510024e698197c4753b97106ebf5a7a0d6a576eea7f36a45a4bbbf02f"
+      },
+      {
+        "path": "cad/Shift names, second/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
