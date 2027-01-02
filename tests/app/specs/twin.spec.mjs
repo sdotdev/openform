@@ -3,7 +3,7 @@
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../../scripts/run.mjs";
-import { button, key, openProject, results, tab } from "../page.mjs";
+import { button, key, openProject, pick, results, tab } from "../page.mjs";
 import { projects } from "../running.mjs";
 
 const run = () => $("#panel-run");
@@ -45,19 +45,8 @@ describe("a project with parts", () => {
     const files = () => readdirSync(join(folder, "wires"));
     const before = files();
     await button("Add from a list").click();
-    // The driver cannot open the list of the system.
-    const choose = (id, text) =>
-      browser.execute(
-        (id, text) => {
-          const list = document.getElementById(id);
-          list.value = [...list.options].find((o) => o.text === text).value;
-          list.dispatchEvent(new Event("change", { bubbles: true }));
-        },
-        id,
-        text,
-      );
-    await choose("wire-from", "Uno A4");
-    await choose("wire-to", "Button A2");
+    await pick("#wire-from", "Uno A4");
+    await pick("#wire-to", "Button A2");
     await button("Add the wire").click();
     await expect($("#panel-wiring")).toHaveText(expect.stringContaining("The wire was added."));
     const [added, ...more] = files().filter((f) => !before.includes(f));
