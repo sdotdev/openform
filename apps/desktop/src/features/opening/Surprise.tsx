@@ -89,7 +89,8 @@ export default function Surprise({
       >
         <div ref={host} className="absolute inset-0" />
         <Sounds className="absolute top-3 right-3 z-10" />
-        <div className="relative grid justify-items-center gap-1 pt-6">
+        {/* The drawing hangs from above, behind the words, so they stand on a fade of their own. */}
+        <div className="relative grid justify-items-center gap-1 bg-linear-to-b from-background from-60% to-transparent pt-6 pb-10">
           <DialogTitle className="text-2xl" aria-live="polite">
             {picked ? `${chosen.said} Making it now` : "Let us see what is in here"}
           </DialogTitle>

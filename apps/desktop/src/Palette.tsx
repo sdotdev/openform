@@ -109,6 +109,7 @@ export function Palette({
   projects,
   views,
   onSettings,
+  onExamples,
   onSkills,
   onNew,
   onOpenFolder,
@@ -124,6 +125,7 @@ export function Palette({
   /** Set while a project is on screen. */
   views: Views | undefined;
   onSettings: () => void;
+  onExamples: () => void;
   onSkills: () => void;
   onNew: () => void;
   onOpenFolder: () => void;
@@ -202,6 +204,11 @@ export function Palette({
       Settings
     </Row>
   );
+  const examples = (
+    <Row icon={Box} onSelect={() => run(onExamples, ELSEWHERE)()}>
+      Example projects
+    </Row>
+  );
   const goTo = others.map(({ one, opened }) => (
     <Row
       icon={Home}
@@ -248,6 +255,7 @@ export function Palette({
               {goTo}
               {!views && start}
               {!views && recent.slice(0, 3)}
+              {!views && examples}
               {settings}
             </CommandGroup>
           ) : (
@@ -329,6 +337,7 @@ export function Palette({
               </CommandGroup>
               <CommandGroup heading="openform">
                 {settings}
+                {examples}
                 <Row icon={Sparkles} onSelect={() => run(onSkills, ELSEWHERE)()}>
                   Your skills for the AI
                 </Row>

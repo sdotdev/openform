@@ -9,7 +9,7 @@ const ALL = [
   ["desk-lamp", "Desk lamp", "A lamp that looks up."],
   ["rocket", "Rocket", "A rocket that lifts off."],
   ["car", "Car", "A small car."],
-  ["flower", "Flower", "A flower that looks up to the sun."],
+  ["flower", "Flower", "A flower that opens its petals and lights up when you press its button."],
   ["desk-robot", "AI desk robot", "A small robot that listens, looks and talks back."],
   ["desk-arm-fixed", "Desk arm", "A small arm that turns up while you hold a button."],
   ["every-part", "Every part", "Every electrical part openform knows, side by side."],
