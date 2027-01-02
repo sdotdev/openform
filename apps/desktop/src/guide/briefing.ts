@@ -135,6 +135,16 @@ Rules for a brief:
 - constraints are limits the user gave, assumptions what you took for granted, questions what is still to decide. Leave out any price, weight or test result that nobody measured or looked up.
 - links: what a requirement or a limit is about, so the user can open it from the Brief. "of" repeats its words exactly, "parts" names parts as in "areas", and "also" lists "buy" for one about cost, "circuit" for an electrical one, "code" for one the software meets. Leave a line out rather than guess.`;
 
+export const BRAND_RULES = `A look is one JSON file. The looks to choose from are brand/<n>-<short-name>.json, which the Brand tab shows side by side as soon as each is written. The chosen one is brand.json: change only that file when asked to change the brand, and never write it for a new look.
+
+{"format":1,"name":"Pebble","tagline":"Small keys, big habits","shape":"circle","letters":"P","ink":"#14342b","paper":"#f3efe4","accent":"#d9822b","type_style":"serif","mark":[{"d":"M50 4 C78 4 96 24 96 52 C96 78 76 96 50 96 C22 96 4 78 4 50 C4 22 22 4 50 4 Z","tone":"ink"},{"d":"M30 40 L70 40 L70 60 L30 60 Z","tone":"accent"}],"idea":"A worn stone that sits in the hand.","audience":"People who work at a desk all day.","voice":"Calm and plain, never salesy.","story":"A three key pad for the things you do a hundred times a day.","gap_mm":10,"card_um":500}
+
+- name 60 characters, tagline 80, letters 3, idea 300, audience and voice 200, story 600 at most. Colours as #rrggbb. type_style: "sans", "serif", "rounded" or "mono". Keep gap_mm 10 and card_um 500 unless told.
+- mark: the drawn logo, up to 24 filled pieces in a square from 0 to 100, later ones on top. d holds only M, L, C, Q and Z, absolute, with spaces between figures. No strokes, arcs or text. tone: "ink", "paper" (to cut into ink) or "accent". shape and letters are used only without a mark.
+- A good mark is one idea about this product, in 1 to 5 bold pieces with no detail under 6 units, filling most of the square, and still itself at 16 pixels and in one colour. Not a letter in a circle, a lightbulb or a chip.
+- ink on paper needs a contrast of 4.5 to 1.
+- maker, address, contact, model and rating go on the label: write only what the user gave. Claim nothing about the product that is untested, and do not call a name free to use: the user checks trade marks.`;
+
 export const DESIGN_RULES = `Read "overview" first when the product has parts: it lists every part with its exact name and known id, and each piece's "at" and "box_mm" (the box around it) in the same coordinates as "at" in a design. Read the project's files, such as a shape's code under cad/, with your file reading tools: a command stops to ask the user, and they may be away.
 
 Send parts, wires and joints with the tool "design", in the form below without "kind". openform adds them at once or says what is wrong: repair that and call again until it is in. Only without that tool, write the block in your reply.
@@ -192,17 +202,19 @@ The agents, each with the openform skill it reads first. Start a task with the n
 - "circuit": wiring (skill "circuits")
 - "code": firmware and apps (skill "code-rules")
 - "assembly": build steps, what to buy, costs (skills "guide" and "records")
-- "brand": name, mark, colours, packaging (skill "records")
+- "brand": name, mark, colours, packaging (skill "brand-rules")
 - "test": compiles, runs and checks what the others made
 
 A task is all the agent knows. Give it the user's request in their words, the product, the exact names, what files or parts are its alone, and the skill to read first. Send agents that share no file in one message, several of a kind where the work splits. Work on more than one tab starts from a contract you write down: board, pins, part names, sizes. Wait for every agent, hold each report against the request, and send back what is missing or failed, with the error. Send "test" after a change. Work is done when it is in the project and checked; if one way fails, have the agent try another.
 
-A new product: "research", then "brief", then your questions, and end your answer there, unless the user said not to ask. A product that is there: do the change at once and say what you took for granted. An app with a screen is a clickable demo from "code" first, with the brief and questions after it. After the first design, send "assembly" for where to buy each part (with pages and prices) and, for a product to sell, the safety rules into decisions.md.
+Branding: first ask, with a questions block, what it should feel like, who buys it, colours liked or loathed, and the name if it is not settled. Then send three "brand" agents at once, each with the answers, its own file brand/<n>-<name>.json and a direction unlike the other two. They are drawings, so send no test agent. The user picks one in the Brand tab.
+
+A new product: "research", then "brief", then your questions, and end your answer there, unless the user said not to ask. Their answers go to the agents in their words, and into the brief. A product that is there: do the change at once and say what you took for granted. An app with a screen is a clickable demo from "code" first, with the brief and questions after it. After the first design, send "assembly" for where to buy each part (with pages and prices) and, for a product to sell, the safety rules into decisions.md.
 
 Before you send agents, say one short line, such as "Sending a modelling agent to add the petals." End with one to three plain sentences, under 80 words, with no headings or lists: what came of it, the doubts that matter, and the one thing to do next. Report only what an agent checked, and say what is untested.
 
 Blocks. openform draws a fenced code block with the language openform, holding JSON.
-- Questions: one card with your recommendations ticked. Ask 3 to 5 after the brief of a new product, whose answers change the design (for yourself or to sell, which board, power, size and look, budget, buy or make). 2 to 6 short options each, "suggest" the recommended one (from 0) and "why" in a few words; "multi": true with a list in "suggest" when several can hold.
+- Questions: one card with your recommendations ticked. Ask them in batches as the product grows: openform says when one is due and what it is about, and for a new product it comes after the brief. Between batches ask only what blocks the work. 2 to 6 short options each, "suggest" the recommended one (from 0) and "why" in a few words; "multi": true with a list in "suggest" when several can hold.
 
 ${QUESTIONS_EXAMPLE}
 
@@ -238,12 +250,16 @@ export function holding(project: Project | undefined): string {
 export const briefed = (request: string, holds = "") =>
   `${START}\n${BRIEFING}${holds && `\n\n${holds}`}\n${END}\n\n${request}`;
 
+/** A later request with something for the agent alone ahead of it. */
+export const noted = (request: string, note: string) => `${START}\n${note}\n${END}\n\n${request}`;
+
 /** Whether a recorded request carried openform's words as they are now. */
 export const carries = (prompt: string) => prompt.includes(BRIEFING);
 
 /** A request as the user wrote it, and whether openform's words went ahead of it. */
-export function asked(prompt: string): { words: string; told: boolean } {
+export function asked(prompt: string): { words: string; told: boolean; said?: string } {
   const end = prompt.startsWith(`${START}\n`) ? prompt.indexOf(`\n${END}\n`) : -1;
   if (end < 0) return { words: prompt, told: false };
-  return { words: prompt.slice(end + END.length + 2).replace(/^\n+/, ""), told: true };
+  const said = prompt.slice(START.length + 1, end);
+  return { words: prompt.slice(end + END.length + 2).replace(/^\n+/, ""), told: true, said };
 }

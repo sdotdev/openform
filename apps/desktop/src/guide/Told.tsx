@@ -1,8 +1,7 @@
 import { Info } from "@openform/ui/icons";
-import { BRIEFING } from "./briefing";
 
 /** Nothing goes to an agent out of the user's sight. */
-export function Told() {
+export function Told({ said }: { said: string }) {
   return (
     <details className="ml-auto max-w-[85%] text-muted-foreground text-xs">
       <summary
@@ -17,7 +16,7 @@ export function Told() {
         tabIndex={0}
         className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono whitespace-pre-wrap"
       >
-        {BRIEFING}
+        {said}
       </pre>
     </details>
   );

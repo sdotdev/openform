@@ -6,7 +6,8 @@ import "@openform/crew/tokens.css";
 import "@openform/crew/crew.css";
 import { AgentCharacter } from "@openform/crew";
 import { Button, Input, Label } from "@openform/ui";
-import { type ReactNode, useContext, useId, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useContext, useId, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { CadContext } from "../cad/context";
 import { useProject } from "../context";
 import { keep } from "../own";
@@ -14,7 +15,7 @@ import { Problem } from "../Problem";
 import { SessionsContext } from "../sessions/context";
 import { writtenAnswers } from "./answers";
 import type { Design, Questions } from "./blocks";
-import { ShowTab } from "./context";
+import { Dock, ShowTab } from "./context";
 import {
   byHand,
   isTaking,
@@ -42,7 +43,7 @@ export function Speaker({ children }: { children: ReactNode }) {
 
 const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 const card = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl border border-border bg-card p-3";
-const choice = "h-auto justify-start py-2 text-left whitespace-normal";
+const choice = "h-auto justify-start py-1 text-left whitespace-normal";
 const CHOOSE = "I don't know, choose for me";
 
 export function Asking({
@@ -57,6 +58,17 @@ export function Asking({
   /** What the user ticked. An untouched question stands at what is recommended. */
   const [picked, setPicked] = useState<Record<string, number[]>>({});
   const [own, setOwn] = useState<Record<string, string>>({});
+  /** One question is shown at a time, so the card stays short enough to see whole. */
+  const [page, setPage] = useState(0);
+  const dock = useContext(Dock);
+  /** The floating card's height, held open in the chat so that the last words can be read above it. */
+  const [tall, setTall] = useState(0);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const watch = new ResizeObserver(() => setTall(node.offsetHeight));
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
   const all = block.questions;
   if (!onSend) {
     return (
@@ -78,10 +90,19 @@ export function Asking({
       .join(", ") ||
     CHOOSE;
   const untouched = !Object.keys(picked).length && !Object.values(own).some((words) => words.trim());
-  return (
-    <div className={card}>
-      <Speaker>{block.intro ?? "A few questions first."}</Speaker>
-      {all.map((q) => (
+  const last = page >= all.length - 1;
+  const recommended = untouched && all.every((q) => q.suggest);
+  const asking = (
+    <div
+      ref={measure}
+      className={
+        dock
+          ? "absolute inset-x-0 bottom-1 mx-auto grid max-h-[60vh] w-[min(22rem,100%-1.5rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto rounded-2xl border-2 border-primary bg-popover p-2.5 text-sm shadow-2xl shadow-black/60"
+          : card
+      }
+    >
+      <p className="text-muted-foreground wrap-anywhere">{block.intro ?? "A few questions first."}</p>
+      {all.slice(page, page + 1).map((q) => (
         <fieldset key={q.id} className="grid gap-1" aria-labelledby={`${id}-${q.id}`}>
           <p id={`${id}-${q.id}`} className="font-medium">
             {q.ask}
@@ -91,13 +112,14 @@ export function Asking({
               {[q.why, q.multi && "Pick all that apply."].filter(Boolean).join(" ")}
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {q.options.map((option, n) => {
               const on = !own[q.id]?.trim() && picks(q).includes(n);
               return (
                 <Button
                   key={option}
                   variant={on ? "secondary" : "outline"}
+                  size="sm"
                   className={choice}
                   aria-pressed={on}
                   onClick={() => {
@@ -124,10 +146,43 @@ export function Asking({
           />
         </fieldset>
       ))}
-      <Button onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}>
-        {untouched && all.every((q) => q.suggest) ? "Use the recommended answers" : "Send my answers"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {all.length > 1 && (
+          <>
+            <Button key="back" variant="ghost" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
+              Back
+            </Button>
+            <p className="text-muted-foreground" aria-live="polite">
+              {page + 1} of {all.length}
+            </p>
+          </>
+        )}
+        {(last || recommended) && (
+          // Keyed apart from Next, so a second click on Next cannot land on Send.
+          <Button
+            key="send"
+            className="ml-auto"
+            size="sm"
+            variant={last ? "default" : "ghost"}
+            onClick={() => onSend(writtenAnswers(all.map((q) => ({ ask: q.ask, said: said(q) }))))}
+          >
+            {recommended ? "Use recommended" : "Send my answers"}
+          </Button>
+        )}
+        {!last && (
+          <Button key="next" className={recommended ? "" : "ml-auto"} size="sm" onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        )}
+      </div>
     </div>
+  );
+  if (!dock) return asking;
+  return (
+    <>
+      <div aria-hidden="true" style={{ height: tall }} />
+      {createPortal(asking, dock)}
+    </>
   );
 }
 
