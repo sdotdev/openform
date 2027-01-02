@@ -84,6 +84,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
@@ -210,6 +211,7 @@ jobs:
       # The cache of the job above.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           shared-key: installers
           save-if: false
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"
