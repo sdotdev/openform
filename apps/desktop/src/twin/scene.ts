@@ -2,7 +2,18 @@
 // when something changed, from one loop.
 import type { PartsSurface } from "@openform/crew/parts";
 import { sceneSurface } from "@openform/crew/three";
-import { Awake, type Frame, type Lit, leastBlocked, reachOf, type Solid, travel, wayIn, waysIn } from "@openform/twin";
+import {
+  Awake,
+  type Frame,
+  type Lit,
+  leastBlocked,
+  reachOf,
+  type Solid,
+  type Thrown,
+  travel,
+  wayIn,
+  waysIn,
+} from "@openform/twin";
 import {
   AdditiveBlending,
   AmbientLight,
@@ -15,6 +26,7 @@ import {
   CubicBezierCurve3,
   CurvePath,
   DirectionalLight,
+  DoubleSide,
   EdgesGeometry,
   Euler,
   Float32BufferAttribute,
@@ -217,6 +229,33 @@ export interface Glow {
   strength: number;
 }
 
+/** A shape that a light draws on the ground. */
+export interface Throw extends Thrown {
+  colour: string;
+  on: boolean;
+}
+
+/** Two chevrons that point to the right of the picture. */
+function chevrons() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 160;
+  canvas.height = 128;
+  const to = canvas.getContext("2d");
+  if (to) {
+    to.strokeStyle = "white";
+    to.lineWidth = 24;
+    to.lineJoin = "miter";
+    for (const x of [18, 84]) {
+      to.beginPath();
+      to.moveTo(x, 12);
+      to.lineTo(x + 52, 64);
+      to.lineTo(x, 116);
+      to.stroke();
+    }
+  }
+  return new CanvasTexture(canvas);
+}
+
 /** A round spot that fades towards its edge. */
 function spot() {
   const canvas = document.createElement("canvas");
@@ -259,6 +298,9 @@ export class View {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(40, 1, 1, 100_000);
   readonly #pieces = new Map<string, Group>();
+  readonly #thrown = new Map<string, Mesh<PlaneGeometry, MeshBasicMaterial>>();
+  #chevrons: CanvasTexture | undefined;
+  #threwAt = "[]";
   readonly #faces = new Map<string, Mesh<PlaneGeometry, MeshBasicMaterial>>();
   /** Whether every piece has its own triangles, with their colours, and not only rough solids. */
   #whole = false;
@@ -822,6 +864,46 @@ export class View {
     this.draw();
   }
 
+  /** Draws on the ground what the lights throw there. The ground is then as far down as the light is high. */
+  throws(shapes: ReadonlyMap<string, Throw>) {
+    const key = JSON.stringify([...shapes].map(([id, t]) => [id, t.x, t.y, t.height, t.width]));
+    const moved = key !== this.#threwAt;
+    this.#threwAt = key;
+    if (moved) {
+      for (const mesh of this.#thrown.values()) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      this.#thrown.clear();
+      for (const [id, t] of shapes) {
+        const at = this.#pieces.get(id)?.position;
+        if (!at) continue;
+        this.#chevrons ??= chevrons();
+        const material = new MeshBasicMaterial({ map: this.#chevrons, transparent: true, side: DoubleSide });
+        const mesh = new Mesh(new PlaneGeometry(t.width, t.width * 0.8), material);
+        mesh.position.set(t.x, t.y, 0).add(at).addScaledVector(this.#camera.up, -t.height);
+        mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), this.#camera.up);
+        // Mirrored, so that it points away from the light on either side.
+        mesh.scale.x = t.x < 0 ? -1 : 1;
+        this.#thrown.set(id, mesh);
+        this.#scene.add(mesh);
+      }
+    }
+    for (const [id, mesh] of this.#thrown) {
+      const t = shapes.get(id);
+      mesh.visible = t?.on ?? false;
+      if (t) mesh.material.color.set(t.colour);
+    }
+    // For tests: which shapes are on the ground now.
+    this.#renderer.domElement.dataset.throws = [...this.#thrown]
+      .flatMap(([id, m]) => (m.visible ? [id] : []))
+      .join(" ");
+    // A step back, so that where they land is in sight.
+    if (moved && this.#thrown.size > 0) this.fit();
+    else this.draw();
+  }
+
   /** Draws on the glass of each small screen what it shows. */
   screens(shown: ReadonlyMap<string, { picture: ImageData; lit: Lit }>) {
     for (const [id, face] of this.#faces) {
@@ -1284,6 +1366,7 @@ export class View {
     for (const [id, group] of this.#pieces) if (group.visible && (ids?.has(id) ?? true)) box.expandByObject(group);
     if (!box.isEmpty()) {
       for (const { points } of this.#trails.values()) for (const point of points) box.expandByPoint(point);
+      if (!ids) for (const mesh of this.#thrown.values()) box.expandByPoint(mesh.position);
       const { center, radius } = box.getBoundingSphere(new Sphere());
       this.#centre.copy(center);
       this.#reach = Math.max(radius, 5);

@@ -27,6 +27,25 @@ export function litArea(part: Part): Lit | undefined {
   return { width, height, x: settingNumber(part, "lit_x") ?? 0, y: settingNumber(part, "lit_y") ?? 0 };
 }
 
+export interface Thrown {
+  /** Where the shape lands from the light, in mm along the product's x and y. */
+  x: number;
+  y: number;
+  /** How far the light is above the ground, in mm. */
+  height: number;
+  /** How wide the shape is on the ground, in mm. */
+  width: number;
+}
+
+/** What a light draws on the ground through its lens: two chevrons that point away from it along x. */
+export function thrown(part: Part): Thrown | undefined {
+  const shape = part.settings.throws;
+  if (shape?.kind !== "word" || shape.value !== "double chevron") return undefined;
+  const [height, width] = [settingNumber(part, "throws_height"), settingNumber(part, "throws_width")];
+  if (!height || !width || height < 0 || width < 0) return undefined;
+  return { x: settingNumber(part, "throws_x") ?? 0, y: settingNumber(part, "throws_y") ?? 0, height, width };
+}
+
 const round = (n: number) => String(Number(n.toPrecision(3)));
 export const inVolts = (n: number) => `${round(n)} V`;
 export const inAmps = (n: number) => (Math.abs(n) < 1 ? `${round(n * 1000)} mA` : `${round(n)} A`);

@@ -28,7 +28,7 @@ export { jumperCm, wirePath, wireWay } from "./snag.ts";
 export { about, add, after, type Pose, type Turn, turnBy, type Vector } from "./space.ts";
 export { type Checked, type Frame, type JointNow, type Setup, Twin } from "./twin.ts";
 export { type Sent, USB_WARNING, type UsbNow } from "./usb.ts";
-export { known, type Lit, litArea, settingNumber } from "./values.ts";
+export { known, type Lit, litArea, settingNumber, type Thrown, thrown } from "./values.ts";
 export * from "./way-in.ts";
 export type { Pace } from "./wire.ts";
 export { checkWires, type WireCheck } from "./wires.ts";

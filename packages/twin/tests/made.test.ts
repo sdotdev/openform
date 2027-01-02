@@ -162,3 +162,28 @@ describe("the skill's example", () => {
     expect(checkBehaviour(JSON.parse(json ?? "") as Part)).toEqual({ passed: 2 });
   });
 });
+
+describe("two parts that talk by radio", () => {
+  const remote = `start = (part) => { let was = false; return { changed() {
+    const down = part.powered() && part.volts("supply") < 1;
+    if (down !== was) part.transmit(down ? "on" : "off");
+    was = down;
+  } }; };`;
+  const lamp = `start = (part) => ({ receive(text) { part.hold("out", text === "on" ? 3.3 : 0); } });`;
+
+  it("checks what each sends and hears against its tests", () => {
+    const steps = [
+      { volts: { supply: 0 }, expect_sent: ["on"] },
+      { volts: { supply: 3 }, expect_sent: ["off"] },
+    ];
+    expect(checkBehaviour(sensor(remote, [{ name: "n", from: "p1", steps }]))).toEqual({ passed: 1 });
+    const heard = [
+      { receive: "on", expect_volts: { out: 3.3 } },
+      { receive: "off", expect_volts: { out: 0 } },
+    ];
+    expect(checkBehaviour(sensor(lamp, [{ name: "n", from: "p1", steps: heard }]))).toEqual({ passed: 1 });
+    expect(
+      checkBehaviour(sensor(remote, [{ name: "n", from: "p1", steps: [{ volts: { supply: 0 }, expect_sent: [] }] }])),
+    ).toHaveProperty("wrong");
+  });
+});

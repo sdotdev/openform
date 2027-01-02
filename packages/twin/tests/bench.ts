@@ -40,6 +40,7 @@ export function bench(part: typeof b.servo) {
     unsure: () => {},
     after: undefined,
     wallAhead: () => undefined,
+    transmit: () => {},
     power: () => {},
   };
   return {
