@@ -1,17 +1,17 @@
-// A small servo, SG90. It stands on z = 0 with its shaft up, on the line x = 0, y = 0. In mm.
+// A small servo, MG90S. It stands on z = 0 with its shaft up, on the line x = 0, y = 0. In mm.
 function draw(cad) {
-  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 14.1]);
+  const hole = (x) => cad.makeCylinder(1, 5, [x, 0, 15.5]);
   const body = cad
-    .makeBox([-16.6, -6.2, 0], [6.2, 6.2, 22.5])
-    .fuse(cad.makeBox([-21.2, -6.2, 15.6], [10.8, 6.2, 18.1]).cut(hole(-18.9)).cut(hole(8.5)))
-    .fuse(cad.makeCylinder(6.2, 26.7));
-  const spline = cad.makeCylinder(2.4, 2.8, [0, 0, 26.7]);
-  const label = cad.makeBox([-15, -6.25, 3], [4, -6.1, 12.6]);
+    .makeBox([-16.6, -6.2, 0], [6.2, 6.2, 24])
+    .fuse(cad.makeBox([-21.2, -6.2, 17], [10.8, 6.2, 19.5]).cut(hole(-18.9)).cut(hole(8.5)))
+    .fuse(cad.makeCylinder(6.2, 29));
+  const spline = cad.makeCylinder(2.4, 3.0, [0, 0, 29]);
+  const label = cad.makeBox([-15, -6.25, 3], [4, -6.1, 14]);
   // The three wires leave the side near the bottom, in one flat cable.
   const lead = (y) => cad.makeBox([-19.5, y, 3], [-16.6, y + 1.1, 4.4]);
   return [
-    { shape: body, name: "Case", colour: "#2266cc" },
-    { shape: spline, name: "Spline", colour: "#f1f0ea" },
+    { shape: body, name: "Case", colour: "#2a2f3a" },
+    { shape: spline, name: "Spline", colour: "#d8b24a" },
     { shape: label, name: "Label", colour: "#e9e7df" },
     { shape: lead(-1.8), name: "Brown wire", colour: "#7a4a2a" },
     { shape: lead(-0.6), name: "Red wire", colour: "#d2262f" },

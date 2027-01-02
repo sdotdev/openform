@@ -16,7 +16,7 @@ A small arm with a shoulder, an elbow and a pen that lifts, drawing on an A7 car
 
 ## What holds the arm up
 
-A foot under the forearm slides on the card and takes the arm's weight. An SG90 is made to turn things, and its small output bearing would sag under the whole arm hung from it.
+A ring on the base carries the upper arm's disc, and a foot under the forearm slides on the card. Between them they take the arm's weight, so the servos only turn it: a small servo's own bearing would sag and wear under the whole arm hung from it. The servos are MG90S, with metal gears, which last longer than an SG90's plastic ones. A drop of grease or a wipe of candle wax on the ring lets the disc slide easily.
 
 ## How it is powered
 
@@ -24,7 +24,7 @@ The Uno takes its power from its USB socket. The four AA cells in the holder pow
 
 ## Making it real
 
-Tape an A7 card inside the marked rectangle and push a fine felt pen into the holder. No two SG90 servos are quite alike, so if a square comes out skewed, change the three numbers under **Fit to your robot** in the app.
+Tape an A7 card inside the marked rectangle and push a fine felt pen into the holder. No two MG90S servos are quite alike, so if a square comes out skewed, change the three numbers under **Fit to your robot** in the app.
 
 The **Guide** under Build shows how to put it together.
 

@@ -1,5 +1,0 @@
-// The base, which holds the shoulder's servo, the boards and the card. All sizes are in mm, z is up.
-function main(cad) {
-  const plate = cad.makeBox([-80, -74, 0], [86, 130, 4]);
-  return [{ shape: plate, name: "Base", colour: "#2c3242" }];
-}

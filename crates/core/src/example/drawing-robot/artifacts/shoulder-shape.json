@@ -1,6 +1,6 @@
 {
   "id": "shoulder-shape",
-  "name": "Small servo, the shape",
+  "name": "Metal gear servo, the shape",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -18,7 +18,7 @@
           "from": "artifact",
           "artifact_id": "shoulder-code"
         },
-        "revision": "ededc79f2373fff8b09ac4f23fd839bface318e431b764e6c4f048a698136020"
+        "revision": "493b6bea41450432418d7f59ba1720417f4bcf6a82c0357b2b14f68c1ec95743"
       }
     ],
     "tool": {
@@ -27,24 +27,24 @@
     },
     "files": [
       {
-        "path": "cad/Small servo/view.bin",
+        "path": "cad/Metal gear servo/view.bin",
         "bytes": 30552,
-        "sha256": "fc4bfb6338bf2dc61c024ab90ead060c5fdbc7bb68275e72ad4a255f1f6e759f"
+        "sha256": "34dee5b2e2235614681832dd17210f1f51c04ef72c5dee87f2463000799f38bf"
       },
       {
-        "path": "cad/Small servo/part.solids.json",
-        "bytes": 32380,
-        "sha256": "88a4f44c1582f349b16f37fe5aa29853c11e18cfb4c440a44cf467368e1db61b"
+        "path": "cad/Metal gear servo/part.solids.json",
+        "bytes": 25729,
+        "sha256": "f689779959b98ec8f6f50ab0256615141b9916e555d1457f21cc9bf9c6eedcfa"
       },
       {
-        "path": "cad/Small servo/shape.json",
-        "bytes": 1469,
-        "sha256": "3cb125108ad2c836d5081e55b06ecb4bd836c644ffeaf9bb3c35600382bdcf7b"
+        "path": "cad/Metal gear servo/shape.json",
+        "bytes": 1462,
+        "sha256": "94c76ecce8ca003eb5547d5a65beb48b31465b6177247eb05b76b080a385147b"
       },
       {
-        "path": "cad/Small servo/part.step",
-        "bytes": 146381,
-        "sha256": "86ea0a06918f1c5b5ba04d01ea2a918b451793cd15df273e120cb615ca87f29a"
+        "path": "cad/Metal gear servo/part.step",
+        "bytes": 146278,
+        "sha256": "6edcb6425b44a2ed7fd5aa886392c354b4ac68cb835c226a277cc359c3eb47f3"
       }
     ]
   }

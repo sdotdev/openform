@@ -1,0 +1,10 @@
+// The base, which holds the shoulder's servo, the boards and the card. All sizes are in mm, z is up.
+function main(cad) {
+  // The shoulder's servo sits 2.5 mm down in a pocket.
+  let plate = cad.makeBox([-80, -74, 0], [86, 130, 4]).cut(cad.makeBox([-6.3, -16.7, 1.5], [6.3, 6.3, 4]));
+  // The bearing: a ring round the servo that the upper arm's disc slides on, so that the base carries
+  // the arm and the servo only turns it. It is open at the back, for the wires.
+  const side = (r) => cad.drawPolysides(r, 16).sketchOnPlane("XY").extrude(26.7).translate([0, 0, 4]);
+  plate = plate.fuse(side(27).cut(side(23.5)).cut(cad.makeBox([-20, -30, 4], [20, -10, 31])));
+  return [{ shape: plate, name: "Base", colour: "#2c3242" }];
+}

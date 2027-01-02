@@ -1,6 +1,6 @@
 {
   "id": "shoulder-code",
-  "name": "Small servo, the file",
+  "name": "Metal gear servo, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Small servo/Small servo.js",
-        "bytes": 1235,
-        "sha256": "eef8c6727afe99adb6912305e0802e5bfdd53e4020f0980f49cf456b22bf0a5d"
+        "path": "cad/Metal gear servo/Metal gear servo.js",
+        "bytes": 1226,
+        "sha256": "09ccd152cc05adf21dbf2a7980694e0b70f6581cb0109872952cc269bd6a5f2b"
       },
       {
-        "path": "cad/Small servo/source.json",
+        "path": "cad/Metal gear servo/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }
