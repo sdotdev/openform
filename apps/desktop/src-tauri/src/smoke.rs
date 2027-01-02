@@ -115,9 +115,9 @@ fn others_are_refused(app: &AppHandle, start: Instant) -> Result<(), String> {
     until(start, "A page that was shown never said so", || {
         asked.shown.load(SeqCst) > 0
     })?;
-    // The start timer (packaging/measure.py) runs this build to its end. What the
-    // preview's window is refused takes seconds that no user waits for, and
-    // `pnpm smoke` tries it on every system.
+    // The start timer (packaging/measure.py) runs this build six times. It stops
+    // counting when the page shows, and what the preview's window is refused is
+    // left to `pnpm smoke`, which tries it on every system.
     if std::env::var_os("OPENFORM_SMOKE_TIMED").is_some() {
         return Ok(());
     }
