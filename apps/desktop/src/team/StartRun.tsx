@@ -15,13 +15,14 @@ import {
   Label,
   Textarea,
 } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { AUTO, autoModels, canWork, limitsText, type Plan, paidOf, plan, toRun, type Worker } from "./start";
 
-export const select = "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2";
+export const select = "h-8 w-full min-w-0";
 const states: Record<string, string> = {
   not_installed: "is not installed",
   off: "is turned off",
@@ -223,7 +224,7 @@ export function StartRun({
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Field label="Agent">
                         {(id) => (
-                          <select
+                          <Choose
                             id={id}
                             className={select}
                             value={w.provider}
@@ -237,13 +238,13 @@ export function StartRun({
                                 {s.state === "limited" && " (at its limit)"}
                               </option>
                             ))}
-                          </select>
+                          </Choose>
                         )}
                       </Field>
                       {!planning && (
                         <Field label="Work">
                           {(id) => (
-                            <select
+                            <Choose
                               id={id}
                               className={select}
                               value={w.work}
@@ -255,7 +256,7 @@ export function StartRun({
                                   {words}
                                 </option>
                               ))}
-                            </select>
+                            </Choose>
                           )}
                         </Field>
                       )}

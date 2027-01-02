@@ -7,6 +7,7 @@ export {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "./components/command";
 export {
   Dialog,

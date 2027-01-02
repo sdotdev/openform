@@ -2,6 +2,8 @@
 // are on this computer are offered, and the core asks before it starts one.
 import type { Format } from "@openform/cad";
 import { Button } from "@openform/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
+import { ExternalLink as ExternalLinkIcon } from "@openform/ui/icons";
 import { useEffect, useState } from "react";
 import { useProject } from "../context";
 import { getProgram, openIn, programsHere } from "../transport";
@@ -22,7 +24,7 @@ const FILES: Partial<Record<Program, Format>> = { bambu: "3mf", fusion: "step" }
 
 /** Small keys for a bar of controls, and the news of what came of a press under them.
  * A program that is not here opens its download page instead. `only` leaves the one program that the place is about. */
-export function OpenIn({ only }: { only?: Program }) {
+export function OpenIn({ only, menu }: { only?: Program; menu?: boolean }) {
   const { opened } = useProject();
   const { project, access } = opened;
   const cad = useCad();
@@ -80,9 +82,12 @@ export function OpenIn({ only }: { only?: Program }) {
     }
   };
 
-  return (
+  const keys = (
     <>
-      <fieldset className="flex gap-0.5" aria-label="Open in another program">
+      <fieldset
+        className={menu ? "grid justify-items-start gap-0.5" : "flex gap-0.5"}
+        aria-label="Open in another program"
+      >
         {ALL.filter((program) => !only || program === only).map((program) => {
           const label = found.has(program) ? `Open in ${NAMES[program]}` : `Get ${NAMES[program]}`;
           return (
@@ -97,14 +102,26 @@ export function OpenIn({ only }: { only?: Program }) {
               onClick={() => void open(program)}
             >
               <img src={LOGOS[program]} alt="" className="size-4" />
-              <span className="@max-2xl:sr-only">{SHORT[program]}</span>
+              {menu ? <span>{label}</span> : <span className="@max-2xl:sr-only">{SHORT[program]}</span>}
             </Button>
           );
         })}
       </fieldset>
-      <p role="status" className="basis-full px-2 py-1 text-right text-muted-foreground text-xs empty:hidden">
+      <p role="status" className="basis-full px-2 py-1 text-muted-foreground text-xs empty:hidden">
         {said}
       </p>
     </>
+  );
+  if (!menu) return keys;
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button variant="ghost" size="sm" className="rounded-full aria-expanded:bg-muted" />}>
+        <ExternalLinkIcon aria-hidden />
+        <span className="@max-2xl:sr-only">Open in</span>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Open in" className="w-56 gap-0 p-1">
+        {keys}
+      </PopoverContent>
+    </Popover>
   );
 }

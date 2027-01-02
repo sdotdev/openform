@@ -30,8 +30,11 @@ describe("a clash that is handed to the agent", () => {
     await tab("Model");
     await key("Start").click();
     await results();
-    await more("Arm hits Lid");
-    await says("#panel-run", "Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.");
+    const words = await more("Arm hits Lid");
+    await expect(words).toHaveText(
+      expect.stringContaining("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees."),
+    );
+    await browser.keys("Escape");
     await says("#panel-run", "Result saved as version 1,");
 
     await $('button[aria-label$="to fix it: Arm and Lid"]').click();

@@ -11,6 +11,8 @@ import { providerName } from "./words";
 interface Asking {
   /** One of many in a list: only the key, and only while there is a session. */
   quiet?: boolean;
+  /** Only the key, also with no session: the place has no room for the note under it. */
+  bare?: boolean;
   /** What the key says, given the name of the AI. */
   label: (agent: string) => string;
   /** For a screen reader, when the same key is there more than once. */
@@ -27,7 +29,7 @@ export function PutInChat(asking: Asking) {
   return store ? <Key store={store} {...asking} /> : null;
 }
 
-function Key({ store, quiet, label, about, icon, text, look }: Asking & { store: SessionStore }) {
+function Key({ store, quiet, bare, label, about, icon, text, look }: Asking & { store: SessionStore }) {
   // Drawn again when a session starts or ends.
   useSessions(store);
   const [busy, setBusy] = useState(false);
@@ -62,7 +64,7 @@ function Key({ store, quiet, label, about, icon, text, look }: Asking & { store:
       >
         {icon ? <MessageSquareIcon aria-hidden /> : says}
       </Button>
-      {!quiet && (
+      {!quiet && !bare && (
         <p className="basis-full text-muted-foreground">It puts the request in the chat. You read it and send it.</p>
       )}
     </>
