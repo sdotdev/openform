@@ -34,7 +34,7 @@ A small arm with a shoulder, an elbow and a pen that lifts, drawing on an A7 car
 
 ## What holds the arm up
 
-A foot under the forearm slides on the card and takes the arm's weight. An SG90 is made to turn things, and its small output bearing would sag under the whole arm hung from it.
+A ring on the base carries the upper arm's disc, and a foot under the forearm slides on the card. Between them they take the arm's weight, so the servos only turn it: a small servo's own bearing would sag and wear under the whole arm hung from it. The servos are MG90S, with metal gears, which last longer than an SG90's plastic ones. A drop of grease or a wipe of candle wax on the ring lets the disc slide easily.
 
 ## How it is powered
 
@@ -42,7 +42,7 @@ The Uno takes its power from its USB socket. The four AA cells in the holder pow
 
 ## Making it real
 
-Tape an A7 card inside the marked rectangle and push a fine felt pen into the holder. No two SG90 servos are quite alike, so if a square comes out skewed, change the three numbers under **Fit to your robot** in the app.
+Tape an A7 card inside the marked rectangle and push a fine felt pen into the holder. No two MG90S servos are quite alike, so if a square comes out skewed, change the three numbers under **Fit to your robot** in the app.
 
 The **Guide** under Build shows how to put it together.
 
@@ -52,7 +52,12 @@ This is an example that came with openform.`,
     name: "Base",
     code: `// The base, which holds the shoulder's servo, the boards and the card. All sizes are in mm, z is up.
 function main(cad) {
-  const plate = cad.makeBox([-80, -74, 0], [86, 130, 4]);
+  // The shoulder's servo sits 2.5 mm down in a pocket.
+  let plate = cad.makeBox([-80, -74, 0], [86, 130, 4]).cut(cad.makeBox([-6.3, -16.7, 1.5], [6.3, 6.3, 4]));
+  // The bearing: a ring round the servo that the upper arm's disc slides on, so that the base carries
+  // the arm and the servo only turns it. It is open at the back, for the wires.
+  const side = (r) => cad.drawPolysides(r, 16).sketchOnPlane("XY").extrude(26.7).translate([0, 0, 4]);
+  plate = plate.fuse(side(27).cut(side(23.5)).cut(cad.makeBox([-20, -30, 4], [20, -10, 31])));
   return [{ shape: plate, name: "Base", colour: "#2c3242" }];
 }
 `,
@@ -71,10 +76,12 @@ function main(cad) {
     {
       id: "upper-arm",
       name: "Upper arm",
-      code: `// From the shoulder's shaft to the elbow, 70 mm on, where the elbow's servo stands on it.
-// All sizes are in mm.
+      code: `// From the shoulder's shaft to the elbow, 70 mm on, where the elbow's servo sits in a pocket. A disc
+// round the shaft slides on the base's bearing ring. All sizes are in mm.
 function main(cad) {
-  const bar = cad.makeBox([-7, -8, 31], [7, 77, 36]);
+  const disc = cad.drawPolysides(27, 16).sketchOnPlane("XY").extrude(2).translate([0, 0, 31]);
+  const pocket = cad.makeBox([-6.3, 53.3, 33.5], [6.3, 76.3, 36]);
+  const bar = cad.makeBox([-8, -8, 31], [8, 77, 36]).fuse(disc).cut(pocket);
   // The shoulder servo's shaft goes up into it. Eight sides, as a round hole is slow to simulate.
   const hole = cad.drawPolysides(2.6, 8).sketchOnPlane("XY").extrude(2.6).translate([0, 0, 31]);
   return [{ shape: bar.cut(hole), name: "Upper arm", colour: "#e8eaee" }];
@@ -141,9 +148,9 @@ function main(cad) {
   ],
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [12, -62, 4]],
-    ["shoulder-servo", "servo-sg90", "Shoulder servo", [0, 0, 4], BODY_BEHIND],
-    ["elbow-servo", "servo-sg90", "Elbow servo", [0, 70, 36], BODY_BEHIND],
-    ["lift-servo", "servo-sg90", "Pen servo", [-28.5, 128, 80], SHAFT_ALONG_X],
+    ["shoulder-servo", "servo-mg90s", "Shoulder servo", [0, 0, 1.5], BODY_BEHIND],
+    ["elbow-servo", "servo-mg90s", "Elbow servo", [0, 70, 33.5], BODY_BEHIND],
+    ["lift-servo", "servo-mg90s", "Pen servo", [-31, 128, 80], SHAFT_ALONG_X],
     ["battery", "battery-4aa-nimh", "Batteries for the servos", [-44, -40, 4]],
   ],
   on: { "elbow-servo": "upper-arm", "lift-servo": "forearm", pen: "forearm" },
@@ -215,7 +222,7 @@ function main(cad) {
       const way: Parameters<typeof tied>[3] = [
         [[-10, 44, 40 + n], "upper-arm"],
         [[-9, 6, 40 + n], "upper-arm"],
-        [[-14, -16, 30 + n]],
+        [[-24, -22, 37 + n]],
       ];
       return tied(from, to, colour, from.startsWith("board") ? way.reverse() : way);
     }),
@@ -232,7 +239,7 @@ function main(cad) {
         [[-18, 70, 80 + n], "forearm"],
         [[-18, 56, 60 + n], "upper-arm"],
         [[-11, 6, 44 + n], "upper-arm"],
-        [[-17, -16, 32 + n]],
+        [[-27, -20, 40 + n]],
       ];
       return tied(from, to, colour, from.startsWith("board") ? way.reverse() : way);
     }),

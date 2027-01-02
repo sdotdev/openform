@@ -337,7 +337,9 @@ export function restsOn(
   const flat = (p: Vector) => minus(p, scale(up, high(p)));
   const [east, north] = axes(up);
   const boxes = still.map((points) => {
-    const span = (axis: Vector, pick: (...n: number[]) => number) => pick(...points.map((p) => dot(p, axis)));
+    // Not spread into Math.max: a fine printed part has more corners than a call takes arguments.
+    const span = (axis: Vector, pick: (a: number, b: number) => number) =>
+      points.map((p) => dot(p, axis)).reduce((a, b) => pick(a, b));
     return {
       top: span(up, Math.max),
       sides: [east, north].map((axis) => ({ axis, low: span(axis, Math.min), high: span(axis, Math.max) })),
