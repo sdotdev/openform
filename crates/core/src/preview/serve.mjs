@@ -8,8 +8,10 @@
 //
 // This is no sandbox: the config and every plugin run with all of the user's rights.
 
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { createServer } from "node:http";
+import { networkInterfaces } from "node:os";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -31,6 +33,8 @@ const word = await new Promise((done) => {
 let picking = false;
 let tellPages = () => {};
 let tellSerial = () => {};
+/** Turns serving to the local network on or off. Only plain pages can be. */
+let share = () => {};
 let openAt = 0;
 let after = "";
 process.stdin.on("data", (data) => {
@@ -42,6 +46,10 @@ process.stdin.on("data", (data) => {
       try {
         tellSerial(JSON.parse(line.slice(7)));
       } catch {}
+      continue;
+    }
+    if (line === "share on" || line === "share off") {
+      share(line === "share on");
       continue;
     }
     if (line !== "pick on" && line !== "pick off") continue;
@@ -293,7 +301,7 @@ main { flex: 1; align-self: stretch; position: relative; overflow: hidden; }
 #screen { position: relative; background: #fff; overflow: hidden; }
 iframe { display: block; border: 0; width: 100%; height: 100%; }
 .phone { padding: 12px; background: var(--body); border: 2px solid var(--edge); border-radius: 56px; }
-.phone #screen { width: 390px; height: 800px; padding-top: 44px; border-radius: 44px; }
+.phone #screen { width: 390px; height: 756px; padding: 44px 0; border-radius: 44px; }
 .phone #screen::before { content: ""; position: absolute; top: 10px; left: 50%; translate: -50%; width: 110px; height: 30px; border-radius: 99px; background: #000; }
 .phone iframe { height: 756px; }
 .computer #screen { width: 1280px; height: 800px; border: 16px solid var(--body); border-radius: 20px 20px 0 0; }
@@ -318,7 +326,16 @@ const show = (as) => {
 };
 for (const b of document.querySelectorAll("button"))
   b.onclick = () => { chosen = b.dataset.as; sessionStorage.setItem("openform-device", chosen); show(chosen); };
+// The strips above and below the page take its colour, as a phone's browser does.
+const tint = () => {
+  const page = document.querySelector("iframe").contentDocument;
+  const of = (at) => at && getComputedStyle(at).backgroundColor;
+  const colour = [of(page?.documentElement), of(page?.body)].find((c) => c && c !== "rgba(0, 0, 0, 0)");
+  document.getElementById("screen").style.background = colour ?? "Canvas";
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => requestAnimationFrame(tint));
 document.querySelector("iframe").onload = (event) => {
+  tint();
   const said = event.target.contentDocument?.querySelector('meta[name="openform-device"]')?.content;
   show(chosen ?? (said === "phone" ? "phone" : "computer"));
 };
@@ -394,13 +411,15 @@ const picker = (root) => ({
 // says is sent one after the other, so that it arrives in order.
 const hotScript = `
 {
-const events = new EventSource("/@openform/events");
+// Tells which page said what, so that one going closes only what it opened.
+const id = Math.random().toString(36).slice(2);
+const events = new EventSource("/@openform/events?" + id);
 events.addEventListener("openform:reload", () => location.reload());
 let last = Promise.resolve();
 window.openformHot = {
   on: (name, hear) => events.addEventListener(name, (event) => hear(JSON.parse(event.data))),
   send: (event, data) => {
-    last = last.then(() => fetch("/@openform/say", { method: "POST", body: JSON.stringify({ event, data }) })).catch(() => {});
+    last = last.then(() => fetch("/@openform/say", { method: "POST", body: JSON.stringify({ event, data, id }) })).catch(() => {});
   },
 };
 }
@@ -432,14 +451,40 @@ const page = (path) => {
   }
 };
 
+/** An address that only a home or office network gives out, the likeliest first. */
+const HOME = [/^192\.168\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./];
+const rank = (address) => HOME.findIndex((one) => one.test(address));
+const homeAddress = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .filter((own) => own && own.family === "IPv4" && !own.internal && rank(own.address) >= 0)
+    .sort((a, b) => rank(a.address) - rank(b.address))[0]?.address;
+
+/** The most devices that listen at once. */
+const MOST_DEVICES = 8;
+
+const same = (a, b) => {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)];
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
 const servePlain = async () => {
+  /** The pages on this computer, and those of other devices. */
   const clients = new Set();
+  const others = new Set();
   const heard = new Map();
+  /** The pages that have the serial port open. It is closed when the last of them lets it go. */
+  const holders = new Set();
+  const leave = (id) => {
+    if (holders.delete(id) && !holders.size) heard.get("openform:serial-open")?.({ baud: 0 }, ws);
+  };
   const tell = (to, name, data) => to.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
   const ws = {
     on: (name, hear) => heard.set(name, hear),
     send: (name, data) => {
       for (const client of clients) tell(client, name, data);
+      // Picking is this computer's alone.
+      if (name !== "openform:pick") for (const client of others) tell(client, name, data);
     },
   };
   // Ordinary scripts and no modules, so that the port is there before any script
@@ -451,29 +496,65 @@ const servePlain = async () => {
     "/@openform/serial.js": classic(serialModule),
     "/@openform/pick.js": classic(pickModule),
   };
-  let here = "";
-  const server = createServer((request, response) => {
+
+  /**
+   * Answers for one server. `here` is the only name it answers to. With a `key` it is
+   * the one for the local network, where whoever has no key gets nothing, and where a
+   * device can only use the serial port.
+   */
+  const serve = (here, key) => (request, response) => {
     const send = (status, type, body) =>
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
     const no = (status) => send(status, "text/plain", "Not here.");
     // Another site's name that points at this computer is not served.
-    if (request.headers.host !== here) return no(403);
-    const path = (request.url ?? "/").split("?")[0];
+    if (request.headers.host !== here()) return no(403);
+    const [path, query] = (request.url ?? "/").split("?");
+    if (key) {
+      const from = (request.socket.remoteAddress ?? "").replace("::ffff:", "");
+      if (rank(from) < 0) return no(403);
+      // Cookies are shared by all ports of an address, so the name carries the port.
+      const name = `openform-${here().split(":")[1]}`;
+      if (request.method === "GET" && same(query ?? "", `key=${key}`)) {
+        // Kept in a cookie, so that the key does not stay in the address bar.
+        response.writeHead(302, {
+          Location: "/",
+          "Set-Cookie": `${name}=${key}; HttpOnly; SameSite=Lax; Path=/`,
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        });
+        return response.end();
+      }
+      const has = (request.headers.cookie ?? "").split("; ").some((one) => same(one, `${name}=${key}`));
+      if (!has) return send(403, "text/plain; charset=utf-8", "Scan the code in openform again to use this page.");
+      response.setHeader("X-Frame-Options", "DENY");
+      response.setHeader("Referrer-Policy", "no-referrer");
+    }
+    const own = key ? others : clients;
     if (request.method === "POST" && path === "/@openform/say") {
       // Only the page itself speaks, not another site that is open in a browser.
-      if (request.headers.origin !== `http://${here}`) return no(403);
+      if (request.headers.origin !== `http://${here()}`) return no(403);
       let body = "";
       request.setEncoding("utf8");
       request.on("data", (data) => {
         body += data;
-        if (body.length > 1 << 20) request.destroy();
+        if (body.length > (key ? 1 << 16 : 1 << 20)) request.destroy();
       });
       request.on("end", () => {
         try {
-          const { event, data } = JSON.parse(body);
+          const { event, data, id } = JSON.parse(body);
+          let closes = false;
+          if (event === "openform:serial-open") {
+            if (data?.baud > 0) holders.add(id);
+            else {
+              holders.delete(id);
+              // A page that loads or goes closes its own port, not the one another uses.
+              closes = holders.size > 0;
+            }
+          }
+          const may = !key || event === "openform:serial" || event === "openform:serial-open";
           // "ready" is answered to every page: this one listens by now, and may not have
           // when its stream was opened.
-          heard.get(event)?.(data, ws);
+          if (may && !closes) heard.get(event)?.(data, ws);
         } catch {}
         response.writeHead(204).end();
       });
@@ -481,16 +562,28 @@ const servePlain = async () => {
     }
     if (request.method !== "GET") return no(405);
     if (path === "/@openform/events") {
+      // One that is gone without a word gives its place to the next.
+      if (key && others.size >= MOST_DEVICES) {
+        const oldest = others.values().next().value;
+        others.delete(oldest);
+        oldest.end();
+      }
+      response.socket.setKeepAlive(true, 15_000);
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       response.write("\n");
-      clients.add(response);
-      response.on("close", () => clients.delete(response));
+      own.add(response);
+      response.on("close", () => {
+        own.delete(response);
+        if (query) leave(query);
+      });
       // A page that loads while picking is on is told so.
-      heard.get("openform:ready")?.({}, { send: (name, data) => tell(response, name, data) });
+      if (!key) heard.get("openform:ready")?.({}, { send: (name, data) => tell(response, name, data) });
       return;
     }
-    if (path === DEVICE) return sendDevice(response);
-    if (Object.hasOwn(scripts, path)) return send(200, TYPES[".js"], scripts[path]);
+    if (path === DEVICE && !key) return sendDevice(response);
+    const names = key ? ["hot", "serial"] : ["hot", "serial", "pick"];
+    if (Object.hasOwn(scripts, path))
+      return key && path.endsWith("pick.js") ? no(404) : send(200, TYPES[".js"], scripts[path]);
     const file = page(path);
     if (!file) return no(404);
     let body;
@@ -501,17 +594,50 @@ const servePlain = async () => {
     }
     if (extname(file) === ".html") {
       // First, so that the port is there when the page's own modules run.
-      const added = ["hot", "serial", "pick"].map((name) => `<script src="/@openform/${name}.js"></script>`).join("");
+      const added = names.map((name) => `<script src="/@openform/${name}.js"></script>`).join("");
       const text = body.toString("utf8");
       const head = /<head[^>]*>|<!doctype[^>]*>/i.exec(text);
       const at = head ? head.index + head[0].length : 0;
       body = text.slice(0, at) + added + text.slice(at);
     }
     send(200, TYPES[extname(file)] ?? "application/octet-stream", body);
-  });
+  };
+  const listen = async (server, address) => {
+    await new Promise((done, failed) => server.once("error", failed).listen(0, address, done));
+    return `${address}:${server.address().port}`;
+  };
+
+  let here = "";
+  const server = createServer(serve(() => here));
   picker(root).configureServer({ ws });
-  await new Promise((done, failed) => server.once("error", failed).listen(0, "127.0.0.1", done));
-  here = `127.0.0.1:${server.address().port}`;
+
+  // Off until openform asks, and on the one address of the local network, never on all.
+  let shared;
+  let asked = false;
+  share = async (on) => {
+    asked = on;
+    shared?.closeAllConnections();
+    shared?.close();
+    shared = undefined;
+    others.clear();
+    if (!on) return say({ shared: null });
+    const address = homeAddress();
+    if (!address) return say({ shared: { share: "no_network" } });
+    const key = randomBytes(16).toString("base64url");
+    let there = "";
+    const next = createServer(serve(() => there, key));
+    try {
+      there = await listen(next, address);
+    } catch {
+      return say({ shared: { share: "no_network" } });
+    }
+    // Turned off, or on again, while this one started.
+    if (!asked || shared) return next.close();
+    shared = next;
+    say({ shared: { share: "on", url: `http://${there}/?key=${key}` } });
+  };
+
+  here = await listen(server, "127.0.0.1");
   // A change to the pages shows at once.
   let soon;
   watch(pages, { recursive: true }, () => {

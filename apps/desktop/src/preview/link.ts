@@ -176,6 +176,11 @@ export function useAppLink(
     baud: to?.kind === "board" ? baud : undefined,
     ports,
     connect: setTo,
+    /** The simulated board from its start, so that an app that is opened finds nothing moved. */
+    fresh() {
+      made.current().reset();
+      setTo({ kind: "simulation" });
+    },
     async findBoards() {
       try {
         const got = await answer(ask, { command: "list_board_ports" });

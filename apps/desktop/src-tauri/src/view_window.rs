@@ -145,6 +145,7 @@ pub fn may_look(command: &Command, project: &ProjectId) -> bool {
         | Command::StartPreview { .. }
         | Command::StopPreview { .. }
         | Command::PickInPreview { .. }
+        | Command::SharePreview { .. }
         | Command::PreviewSerial { .. }
         | Command::WriteFile { .. }
         | Command::MarkStep { .. }
