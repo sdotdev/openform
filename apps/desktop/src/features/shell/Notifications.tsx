@@ -85,7 +85,11 @@ export function Notifications() {
             </Button>
           }
         />
-        <PopoverContent align="end" className="max-h-[min(32rem,70dvh)] w-96 max-w-[calc(100vw-1rem)] overflow-auto">
+        <PopoverContent
+          sideOffset={12}
+          align="end"
+          className="max-h-[min(32rem,70dvh)] w-96 max-w-[calc(100vw-1rem)] overflow-auto"
+        >
           <PopoverTitle>Notifications</PopoverTitle>
           <div ref={hold}>
             <p className="hidden text-muted-foreground peer-[:not(:has([data-notice]))]:block">Nothing to report.</p>
