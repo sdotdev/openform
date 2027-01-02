@@ -1,7 +1,8 @@
 {
   "title": "Fit the 5 V converter",
-  "instruction": "Before you join the servo, power the converter and turn its screw until it gives 5 V. Then fix it at the back and join IN+ to the switch's red, IN− to the battery's black and OUT− to a G on the shield.",
-  "more": "The servo can take more than the boards' 5 V gives, so it has a 5 V of its own.",
+  "instruction": "Join IN+ to the switch’s red and IN− to the battery’s black. Cells in and switch on, turn the screw until a meter reads 5 V at OUT. Switch off, take the cells out, then join OUT− to a G on the shield.",
+  "tools": ["Multimeter"],
+  "more": "Fix it at the back first. The servo takes more current than the boards’ 5 V can give, so it has a 5 V of its own. Set it before the servo is joined: too many volts can break it.",
   "pieces": [
     "converter"
   ],

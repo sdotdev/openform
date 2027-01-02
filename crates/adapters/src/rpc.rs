@@ -94,8 +94,9 @@ impl<P> Rpc<P> {
             return Message::Stray;
         };
         let result = match message.get_mut("error") {
-            Some(error) => Err(error.take()),
-            None => Ok(message["result"].take()),
+            // Some send "error": null beside the result.
+            Some(error) if !error.is_null() => Err(error.take()),
+            _ => Ok(message["result"].take()),
         };
         Message::Reply { to, result }
     }

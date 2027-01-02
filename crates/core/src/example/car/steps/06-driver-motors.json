@@ -1,6 +1,6 @@
 {
   "title": "Wire the motors into the driver",
-  "instruction": "Put the right side's pair into OUT1 and OUT2 and the left side's into OUT3 and OUT4, as the colours show.",
+  "instruction": "Put the right side's pair into OUT1 and OUT2 and the left side's into OUT3 and OUT4, as the colours show: two wires in each terminal.",
   "more": "If one side later turns backwards, swap its two wires here.",
   "wires": [
     "driver-out_3-to-motor-rear-left-a",

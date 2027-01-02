@@ -199,7 +199,11 @@ function Screen({
   const go = (to: number) => steps[to] && choose(steps[to].id);
   // The last step on the breadboard leads on to building for good, by name.
   const onward = here === list.length - 1 && at < steps.length - 1;
-  const wires = step.wires ?? [];
+  // An L298N's ENA and ENB caps are written as wires from the driver to itself. Nothing is run for them.
+  const wires = (step.wires ?? []).filter((id) => {
+    const w = opened.project.wires.find((wire) => wire.id === id);
+    return !(w && w.from.instance_id === w.to.instance_id && w.to.pin_id.startsWith("enable"));
+  });
   const computer = step.computer ?? [];
   let longJoin = false;
   const jumpers = wires.flatMap((id) => {
@@ -215,7 +219,10 @@ function Screen({
   const apart = breadboard && action?.do === "unplug";
   // The breadboard shows both the parts and the jumpers. Otherwise, with nothing else to show, the product so far.
   const onBoard = !apart && breadboard && (pieces.length > 0 || wires.length > 0);
-  const model = !onBoard && !action && wires.length === 0 && (pieces.length > 0 || computer.length === 0);
+  // A product with no wheels is tried by using it, which no one drawing stands for: it is shown finished.
+  const tried3d = action?.do === "test" && !opened.project.parts.some((p) => p.settings.wheel_radius);
+  const model =
+    !onBoard && ((!action && wires.length === 0 && (pieces.length > 0 || computer.length === 0)) || tried3d);
   const twoParts = steps.some((s) => s.step.breadboard) && steps.some((s) => !s.step.breadboard);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys are a shortcut for Back and Next.
@@ -268,7 +275,7 @@ function Screen({
           style={after(2)}
         >
           {onBoard && <BreadboardPicture key={shown.id} project={opened.project} steps={steps} at={at} />}
-          {action && <HandPicture key={shown.id} project={opened.project} action={action} wires={wires} />}
+          {action && !tried3d && <HandPicture key={shown.id} project={opened.project} action={action} wires={wires} />}
           {apart && (
             <BreadboardPicture key={`apart-${shown.id}`} project={opened.project} steps={steps} at={at} apart />
           )}
@@ -276,10 +283,16 @@ function Screen({
           {wires.length > 0 && !onBoard && !action && (
             <ul
               aria-label="Wires to connect"
-              className="flex min-h-64 flex-col gap-3 overflow-auto rounded-2xl bg-muted/50 p-3"
+              className="grid min-h-64 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] content-start gap-3 overflow-auto rounded-2xl bg-muted/50 p-3"
             >
-              {wires.map((wire) => (
-                <li key={wire} className={cn("min-h-52", wires.length === 1 && "flex-1")}>
+              {wires.map((wire, n) => (
+                <li key={wire} className={cn("flex min-h-44 flex-col", wires.length === 1 && "h-full")}>
+                  {/* Counted, so that one below the edge is not missed. */}
+                  {wires.length > 1 && (
+                    <p className="text-muted-foreground text-sm">
+                      Wire {n + 1} of {wires.length}
+                    </p>
+                  )}
                   <WirePicture project={opened.project} wire={wire} />
                 </li>
               ))}
@@ -292,9 +305,11 @@ function Screen({
         <h2 key={shown.id} className={cn(RISE, "text-center font-medium text-2xl wrap-anywhere")} style={after(3)}>
           {visible(step.title)}
         </h2>
-        {!breadboard && jumpers.length > 0 && (
+        <p className="mx-auto max-w-2xl text-center wrap-anywhere">{visible(step.instruction)}</p>
+        {!breadboard && action?.do !== "cut" && jumpers.length > 0 && (
           <p className="text-center text-muted-foreground">
-            Wire lengths for this step: {jumpers.join(", ")}.{longJoin && " A jumper stops at 30 cm, so join two."}
+            Wire lengths for this step: {jumpers.join(", ")}.
+            {longJoin && " A jumper stops at 30 cm, so join two: push the pin of one into the socket of the other."}
           </p>
         )}
         {[...cautions, ...(step.caution ? [step.caution] : [])].map((caution) => (
@@ -354,7 +369,6 @@ function Words({ shown, mark }: { shown: GuideStep; mark: Mark | undefined }) {
   const { step } = shown;
   return (
     <div className="grid gap-2">
-      <p className="wrap-anywhere">{visible(step.instruction)}</p>
       {step.more && <Reply text={step.more} />}
       {step.check && (
         <p className="wrap-anywhere">

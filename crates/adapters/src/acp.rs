@@ -352,6 +352,21 @@ const COMMAND: &[&str] = &["command", "cmd", "commandline", "script"];
 const WORDS: &[&str] = &["args", "argv", "arguments"];
 const HOST: &[&str] = &["url", "uri", "host"];
 /// The first one counts, and is within the second when it is not a whole path.
+/// An `@` that could name a file is broken up. One inside a word, as in an address
+/// or `library@1.2`, is no mention and stays as written.
+fn quiet_mentions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = ' ';
+    for c in text.chars() {
+        out.push(c);
+        if c == '@' && !last.is_alphanumeric() {
+            out.push('\u{200b}');
+        }
+        last = c;
+    }
+    out
+}
+
 /// OpenCode gives its own folder as `cwd`, and the command's as `workdir`.
 const FOLDER: &[&str] = &["workdir", "cwd"];
 /// The agent's own words about what it does.
@@ -859,7 +874,7 @@ impl Acp {
     fn written(&mut self, text: &str) -> Json {
         let text = if self.habits.sends_named_files {
             // The model still reads it, and can read the file with its tool.
-            text.replace('@', "@\u{200b}")
+            quiet_mentions(text)
         } else {
             text.to_owned()
         };

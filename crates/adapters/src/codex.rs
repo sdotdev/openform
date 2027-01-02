@@ -652,6 +652,19 @@ impl Codex {
         if SKIPPED.contains(&method) {
             return;
         }
+        // A helper can still be closing when the lead's turn is over, above all after
+        // Stop. Only new work of its own counts against it.
+        if !self.turn.is_running()
+            && !matches!(method, "turn/started" | "item/started")
+            && let Some(helper) = params["threadId"]
+                .as_str()
+                .and_then(|thread| self.helpers.get_mut(thread))
+        {
+            if method == "turn/completed" {
+                helper.turn = None;
+            }
+            return;
+        }
         if let Some(others) = self.not_ours(method, params) {
             let Others::Past(reason) = others else {
                 return self.turn.unasked_turn();

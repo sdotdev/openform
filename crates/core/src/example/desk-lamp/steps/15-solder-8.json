@@ -1,6 +1,6 @@
 {
   "title": "Solder the red wire to the brightness knob",
-  "instruction": "Take the red wire for the Uno. Slide heat-shrink on, solder it to the 3 leg of the brightness knob, and shrink the tube over the joint.",
+  "instruction": "Take the red wire for the Uno. Slide heat-shrink on, solder it to the other outer leg of the brightness knob, and shrink the tube over the joint.",
   "action": {
     "do": "solder",
     "at": "knob"

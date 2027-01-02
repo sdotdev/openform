@@ -365,27 +365,37 @@ impl Merge<'_> {
                 .match_indices('/')
                 .find_map(|(at, _)| by_name.get(&name[..at]));
             let inside = format!("{name}/");
-            let below = by_name
-                .range(inside.clone()..)
-                .next()
-                .filter(|(other, _)| other.starts_with(&inside))
-                .map(|(_, other)| other);
-            let Some(other) = by_name.get(&name).or(above).or(below).cloned() else {
+            // A new file where there is a folder meets every file in it.
+            let others: Vec<ProjectPath> = match by_name.get(&name).or(above) {
+                Some(one) => vec![one.clone()],
+                None => by_name
+                    .range(inside.clone()..)
+                    .take_while(|(other, _)| other.starts_with(&inside))
+                    .map(|(_, other)| other.clone())
+                    .collect(),
+            };
+            if others.is_empty() {
+                continue;
+            }
+            let Some(theirs) = found.merged.files.get(&path).cloned() else {
                 continue;
             };
-            let (Some(theirs), Some(ours)) = (
-                found.merged.files.get(&path).cloned(),
-                found.merged.files.get(&other).cloned(),
-            ) else {
-                continue;
-            };
-            let sides = [Side::Gone, stored(&other, &ours), stored(&path, &theirs)];
-            let at = ConflictAt::File { path: path.clone() };
-            let gone = match self.ask(found, at, sides) {
-                Some(Answer::Attempt) => other,
-                _ => path,
-            };
-            found.merged.files.remove(&gone);
+            // One question for each file that would go, so that no answer
+            // covers a file the user did not see.
+            let mut take_new = true;
+            for other in &others {
+                let Some(ours) = found.merged.files.get(other).cloned() else {
+                    continue;
+                };
+                let sides = [Side::Gone, stored(other, &ours), stored(&path, &theirs)];
+                let at = ConflictAt::File { path: path.clone() };
+                let answer = self.ask(found, at, sides);
+                take_new &= matches!(answer, Some(Answer::Attempt));
+            }
+            let gone = if take_new { others } else { vec![path] };
+            for path in gone {
+                found.merged.files.remove(&path);
+            }
         }
     }
 
