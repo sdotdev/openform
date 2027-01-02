@@ -45,6 +45,7 @@ test("branding is started in the chat, a look is chosen, changed and saved", asy
   });
   await page.getByRole("listitem", { name: "Flag" }).getByRole("button", { name: "Use this look" }).click();
   await expect(page.getByRole("img", { name: /^Logo of / })).toBeVisible();
+  await page.getByRole("tab", { name: "Packaging" }).click();
   await expect(page.getByRole("img", { name: "The label" })).toBeVisible();
 
   await page.getByRole("button", { name: "Export files" }).click();
@@ -68,7 +69,7 @@ test("branding is started in the chat, a look is chosen, changed and saved", asy
   const big = Buffer.from(files.at(-1)?.content.content ?? "", "base64");
   expect([big.toString("latin1", 1, 4), big.readUInt32BE(16), big.readUInt32BE(20)]).toEqual(["PNG", 1024, 1024]);
 
-  await page.getByText("Change", { exact: true }).click();
+  await page.getByRole("tab", { name: "Edit" }).click();
   await page.getByLabel("Line under the name").fill("Lifts its flag when you press");
   await page.getByRole("button", { name: "Replace the drawn mark with a shape" }).click();
   await page.getByRole("button", { name: "Square" }).click();

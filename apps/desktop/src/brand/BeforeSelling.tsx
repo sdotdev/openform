@@ -13,13 +13,15 @@ const ON_LABEL = {
   rating: "The electrical rating",
 } as const;
 
-const YOURS = [
-  "Have it tested for electromagnetic compatibility (EMC), and check that the parts meet RoHS. Keep the reports and a declaration of conformity.",
-  "Put the UKCA mark (Great Britain) or CE mark (EU and Northern Ireland) on it only after that. openform does not draw them.",
-  "Register for electrical waste (WEEE) and put the crossed-out bin on it.",
-  "Give instructions and warnings in the buyer's language.",
-  "Check the rules for your country: the safety check above reads only your design, with UK and EU rules in mind.",
-];
+const YOURS = {
+  "Test it (EMC and RoHS)":
+    "Have it tested for electromagnetic compatibility, and check that the parts meet RoHS. Keep the reports and a declaration of conformity.",
+  "Then mark it UKCA or CE":
+    "UKCA for Great Britain, CE for the EU and Northern Ireland, only after testing. openform does not draw them.",
+  "Register for electrical waste": "Register for WEEE and put the crossed-out bin on it.",
+  "Instructions and warnings": "Give them in the buyer's language.",
+  "Your country's rules": "The safety check reads only your design, with UK and EU rules in mind.",
+};
 
 /** What the design runs into, read from its parts and words. Shown with or without branding. */
 export function SafetyCheck({ project }: { project: Project }) {
@@ -30,11 +32,13 @@ export function SafetyCheck({ project }: { project: Project }) {
       <ul className="flex flex-col gap-2 text-sm">
         {found.map((f) => (
           <li key={f.title} className={f.level === "stop" ? "rounded-md border-2 border-status-clash p-2" : ""}>
-            <p className="font-medium">
-              {f.level === "stop" ? "Fix this first: " : ""}
-              {f.title}
-            </p>
-            <p className="text-muted-foreground">{f.why}</p>
+            <details open={f.level === "stop"}>
+              <summary className="cursor-pointer font-medium">
+                {f.level === "stop" ? "Fix this first: " : ""}
+                {f.title}
+              </summary>
+              <p className="text-muted-foreground">{f.why}</p>
+            </details>
           </li>
         ))}
       </ul>
@@ -47,30 +51,31 @@ export function SafetyCheck({ project }: { project: Project }) {
 }
 
 export function BeforeSelling({ file, ask }: { file: BrandFile; ask?: () => void }) {
+  const missing = Object.entries(ON_LABEL).filter(([key]) => !file[key as keyof typeof ON_LABEL]);
   return (
     <section aria-label="Before you sell" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
       <h3 className="font-medium">Before you sell</h3>
-      <ul aria-label="On the label" className="flex flex-col gap-1 text-sm">
-        {Object.entries(ON_LABEL).map(([key, what]) => (
-          <li key={key}>
-            <span className={file[key as keyof typeof ON_LABEL] ? "" : "text-muted-foreground"}>
-              {what}: {file[key as keyof typeof ON_LABEL] ? "on the label" : "missing, add it under Change"}
-            </span>
+      <p className="text-sm">
+        {missing.length
+          ? `Missing from the label: ${missing.map(([, what]) => what.toLowerCase()).join(", ")}.`
+          : "The label has every line it needs."}
+      </p>
+      <ul aria-label="Yours to do" className="flex flex-col gap-1 text-sm">
+        {Object.entries(YOURS).map(([title, text]) => (
+          <li key={title}>
+            <details>
+              <summary className="cursor-pointer">{title}</summary>
+              <p className="text-muted-foreground">{text}</p>
+            </details>
           </li>
         ))}
       </ul>
-      <ul aria-label="Yours to do" className="flex list-disc flex-col gap-1 pl-5 text-sm">
-        {YOURS.map((text) => (
-          <li key={text}>{text}</li>
-        ))}
-      </ul>
       <p className="text-xs text-muted-foreground">
-        A short list for a small electrical product in the UK or EU, not legal advice. openform has not checked your
-        product against any law.
+        A short list for UK and EU electrical products. Not legal advice, and not checked by openform.
       </p>
       {ask && (
-        <Button variant="outline" className="self-start" onClick={ask}>
-          I made one: tell the AI what happened
+        <Button variant="outline" size="sm" className="self-start" onClick={ask}>
+          I made one: tell the AI
         </Button>
       )}
     </section>

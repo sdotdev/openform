@@ -153,6 +153,8 @@ it("the box as a PDF is one page at true size, with its layers and words", () =>
     paper: "#f4f1ea",
   } as const;
   const pdf = sheetPdf(boxSvg(box, brand, [brand.tagline]));
+  // The lid art is turned half round, and the turn is not mistaken for a layer.
+  expect(pdf).toContain("q -1 0 0 -1 ");
   const [, width] = /\/MediaBox \[0 0 ([\d.]+)/.exec(pdf) as unknown as string[];
   expect(Number(width)).toBeCloseTo((box.sheet.width * 72) / 25.4, 2);
   expect(pdf).toContain("(Desk \\(arm\\) é) Tj");

@@ -27,11 +27,8 @@ function face(brand: Brand, side: Rect): string {
   );
 }
 
-/**
- * The flat box at true size: print, cut lines and fold lines, each on its own
- * layer. `facts` are lines for the back, and only what the project really holds.
- */
-export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): string {
+/** What is printed on the flat box, without the lines to cut and fold along. */
+function boxPrint(box: Box, brand: Brand, facts: readonly string[]): string {
   const { panels } = box;
   const { back, top } = panels;
   const size = Math.min(back.width, back.height) * 0.055;
@@ -45,7 +42,8 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
         line(fact, back.x + back.width / 2, back.y + size * (4.5 + i * 1.6), size, back.width * 0.86, brand.ink),
       )
       .join("") +
-    markShapes(brand, top.x + (top.width - lidMark) / 2, top.y + (top.height - lidMark) / 2, lidMark) +
+    // The lid hangs from the back, so its art is turned half round to read from the front.
+    `<g transform="rotate(180 ${n(top.x + top.width / 2)} ${n(top.y + top.height / 2)})">${markShapes(brand, top.x + (top.width - lidMark) / 2, top.y + (top.height - lidMark) / 2, lidMark)}</g>` +
     line(
       "Not tested by folding. Print at 100% and try one.",
       back.x + back.width / 2,
@@ -54,16 +52,33 @@ export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): s
       back.width * 0.86,
       brand.ink,
     );
+  return layer("print", paper + art);
+}
+
+const named = (box: Box) => {
+  const { length, width, height } = box.inside;
+  return `Box, ${n(length)} × ${n(width)} × ${n(height)} mm inside`;
+};
+
+/** The print alone, to wrap round the box in a 3D view. */
+export function boxArtSvg(box: Box, brand: Brand, facts: readonly string[] = []): string {
+  return sheet(box.sheet.width, box.sheet.height, named(box), boxPrint(box, brand, facts));
+}
+
+/**
+ * The flat box at true size: print, cut lines and fold lines, each on its own
+ * layer. `facts` are lines for the back, and only what the project really holds.
+ */
+export function boxSvg(box: Box, brand: Brand, facts: readonly string[] = []): string {
   const cut = `<polygon points="${box.cut.map((p) => `${n(p.x)},${n(p.y)}`).join(" ")}"/>`;
   const folds = box.creases
     .map(([a, b]) => `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}"/>`)
     .join("");
-  const { length, width, height } = box.inside;
   return sheet(
     box.sheet.width,
     box.sheet.height,
-    `Box, ${n(length)} × ${n(width)} × ${n(height)} mm inside`,
-    layer("print", paper + art) +
+    named(box),
+    boxPrint(box, brand, facts) +
       layer("cut", cut, ' fill="none" stroke="#000000" stroke-width="0.25"') +
       layer("fold", folds, ' fill="none" stroke="#ff0000" stroke-width="0.25" stroke-dasharray="2 1.5"'),
   );
