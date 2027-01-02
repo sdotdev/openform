@@ -21,6 +21,9 @@ thiserror.workspace = true
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }

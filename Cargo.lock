@@ -3727,6 +3727,7 @@ version = "0.1.0"
 dependencies = [
  "bzip2 0.6.1",
  "flate2",
+ "libc",
  "liblzma",
  "openform-contracts",
  "openform-gate",
