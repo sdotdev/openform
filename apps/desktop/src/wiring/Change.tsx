@@ -3,6 +3,7 @@
 import type { CommandError, PinAt, Project, Wire } from "@openform/contracts";
 import { checkWires, type WireCheck } from "@openform/twin";
 import { Button, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { newId } from "../buying/edit";
 import { AskAbout } from "../guide/Point";
@@ -10,7 +11,7 @@ import { Problem } from "../Problem";
 import { COLOURS, KNOWN } from "./colours";
 import { type PinKey, pinKey } from "./nets";
 
-const select = "h-8 max-w-full min-w-0 rounded-lg border border-input bg-background px-2";
+const select = "h-8 max-w-full min-w-0";
 
 /** What is chosen for a new wire, before it is one. */
 export interface Draft {
@@ -77,7 +78,7 @@ function Pins({
   return (
     <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} className={select} value={value} onChange={(e) => choose(e.target.value)}>
+      <Choose id={id} className={select} value={value} onChange={(e) => choose(e.target.value)}>
         <option value="">Choose a pin</option>
         {pinsOf(project).map(({ piece, pins }) => (
           <optgroup key={piece.id} label={piece.name}>
@@ -92,7 +93,7 @@ function Pins({
             ))}
           </optgroup>
         ))}
-      </select>
+      </Choose>
     </div>
   );
 }
@@ -115,7 +116,7 @@ export function Colour({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select
+      <Choose
         id={id}
         className={select}
         value={own ? value : name}
@@ -130,7 +131,7 @@ export function Colour({
             {colour.slice(1)}
           </option>
         ))}
-      </select>
+      </Choose>
     </div>
   );
 }

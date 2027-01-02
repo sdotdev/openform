@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent, set } from "./fake-core";
 import { openPieces, runSettings, tab } from "./panel";
 
@@ -28,7 +29,7 @@ async function clash(page: Page, core: Core = {}, rough: string[] = []) {
   await tab(page, "Model");
   await tab(page, "Model");
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText(/Arm hits Lid after 0\.5\d* s, when Shoulder is at 36\.\d degrees\./);
   return problems;

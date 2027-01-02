@@ -3,6 +3,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { Button, Label, Status } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { Bot, Plus } from "@openform/ui/icons";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AIComposer from "@/components/kokonutui/ai-composer";
@@ -54,7 +55,7 @@ const keepProvider = (provider: string) => {
 };
 /** The programs that take more words while they work. */
 const TAKES_WORDS = ["codex", "claude"];
-const select = "h-8 rounded-lg border border-input bg-background px-2";
+const select = "h-8";
 const ITEM =
   "flex cursor-default items-center gap-2.5 rounded-xl px-2 py-1.5 outline-none select-none data-disabled:opacity-60 data-highlighted:bg-muted";
 
@@ -361,7 +362,7 @@ function Sessions({ store }: { store: SessionStore }) {
           <Label htmlFor="session" className="sr-only">
             Session
           </Label>
-          <select
+          <Choose
             id="session"
             className={`${select} min-w-0 flex-1`}
             value={session?.id}
@@ -373,7 +374,7 @@ function Sessions({ store }: { store: SessionStore }) {
                 {s.model ? `, ${s.model}` : ""}
               </option>
             ))}
-          </select>
+          </Choose>
         </div>
       )}
       <Problem error={connections.problem} />

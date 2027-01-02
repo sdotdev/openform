@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Instance, Part } from "../../../../crates/contracts/ts/generated";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { openPieces, tab } from "./panel";
 
@@ -180,7 +181,7 @@ test("a piece is moved, turned and put on top of another by hand, and each chang
   await picked.getByRole("button", { name: "Undo" }).click();
   await expect(picked.getByRole("button", { name: "Undo" })).toHaveCount(0);
 
-  await picked.getByLabel("Put it on top of").selectOption({ label: "Arduino Uno" });
+  await choose(picked.getByLabel("Put it on top of"), { label: "Arduino Uno" });
   await picked.getByRole("button", { name: "Put it there" }).click();
   await expect(picked.getByRole("status").filter({ hasText: "on top of Arduino Uno." })).toBeVisible();
   // It stands on the board itself, and not on the USB socket beside it.
@@ -225,7 +226,7 @@ test("one choice says that a piece turns on a servo, and a slider shows how befo
   await expect(picked.getByText("Nothing says what holds it.")).toBeVisible();
   const save = picked.getByRole("button", { name: "Save how it is held" });
   await expect(save).toBeDisabled();
-  await picked.getByLabel("Held by").selectOption({ label: "Small servo" });
+  await choose(picked.getByLabel("Held by"), { label: "Small servo" });
   await expect(picked.getByLabel("How")).toHaveValue("turns");
   await expect(picked.getByLabel("Driven by")).toHaveValue(/.+/);
   await expect(picked.getByLabel("About a line that goes")).toHaveValue("shaft");
@@ -291,7 +292,7 @@ test("Undo never goes over what was changed since", async ({ page }) => {
   await pieces.getByRole("button", { name: "Knob", exact: true }).click();
   const knob = page.getByRole("region", { name: "Picked: Knob" });
   await knob.getByText("What holds it, and how it moves").click();
-  await knob.getByLabel("Held by").selectOption({ label: "Small servo" });
+  await choose(knob.getByLabel("Held by"), { label: "Small servo" });
   await knob.getByRole("button", { name: "Save how it is held" }).click();
   await expect(knob.getByText("It turns on Small servo, driven by Small servo.")).toBeVisible();
 

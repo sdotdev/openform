@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
 import type { Wire } from "../../../../crates/contracts/ts/generated";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -176,7 +177,7 @@ test("a wire is dragged from a pin to another, and can be coloured and undone", 
   await expect(page.locator("[data-wire]")).toHaveCount(9);
   await accessible(page);
   await shot(page, "wiring-dragged");
-  await card(page).getByLabel("Colour").selectOption("White");
+  await choose(card(page).getByLabel("Colour"), "White");
   await expect(card(page).getByLabel("Colour").locator("option:checked")).toHaveText("White");
   await card(page).getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("[data-wire]")).toHaveCount(8);
@@ -281,20 +282,20 @@ test("a wire is added by keyboard, and what it would bring is said before", asyn
   await expect(form.getByLabel("From")).toBeFocused();
   const add = form.getByRole("button", { name: "Add the wire" });
   await expect(add).toBeDisabled();
-  await form.getByLabel("From").selectOption({ label: "Uno 5V" });
-  await form.getByLabel("To").selectOption({ label: "Uno 5V" });
+  await choose(form.getByLabel("From"), { label: "Uno 5V" });
+  await choose(form.getByLabel("To"), { label: "Uno 5V" });
   await expect(form).toContainText("A wire needs two different pins.");
   await expect(add).toBeDisabled();
-  await form.getByLabel("To").selectOption({ label: "Shoulder servo 5V" });
+  await choose(form.getByLabel("To"), { label: "Shoulder servo 5V" });
   await expect(form).toContainText("There is a wire between these two already.");
-  await form.getByLabel("To").selectOption({ label: "Button B1" });
+  await choose(form.getByLabel("To"), { label: "Button B1" });
   await expect(form).toContainText("With this wire there would be a new problem:");
   await shot(page, "wiring-add");
   await accessible(page);
 
-  await form.getByLabel("From").selectOption({ label: "Uno A4" });
-  await form.getByLabel("To").selectOption({ label: "Resistor A" });
-  await form.getByLabel("Colour").selectOption("Purple");
+  await choose(form.getByLabel("From"), { label: "Uno A4" });
+  await choose(form.getByLabel("To"), { label: "Resistor A" });
+  await choose(form.getByLabel("Colour"), "Purple");
   await add.press("Enter");
   await expect(form).toContainText("The wire was added.");
   expect(await edits(page)).toEqual([
@@ -325,8 +326,8 @@ test("what is chosen in the lists is kept, and shown in the drawing", async ({ p
   await open(page, { example: true });
   await page.getByRole("button", { name: "Add from a list" }).click();
   const form = page.getByRole("form", { name: "Add a wire" });
-  await form.getByLabel("From").selectOption({ label: "Uno A4" });
-  await form.getByLabel("To").selectOption({ label: "Button A2" });
+  await choose(form.getByLabel("From"), { label: "Uno A4" });
+  await choose(form.getByLabel("To"), { label: "Button A2" });
   // What is chosen is still there after a look at another tab.
   await tab(page, "Parts");
   await tab(page, "Wiring");
@@ -341,7 +342,7 @@ test("a wire is given a colour, taken away and put back", async ({ page }) => {
   await net(page, /Uno GND.*Shoulder servo/).click();
   const wire = page.getByRole("listitem", { name: "Uno GND to Shoulder servo GND" });
   await expect(wire.getByLabel("Colour").locator("option:checked")).toHaveText("Brown");
-  await wire.getByLabel("Colour").selectOption("White");
+  await choose(wire.getByLabel("Colour"), "White");
   await expect(net(page, /Uno GND.*Shoulder servo/)).toContainText("white");
   expect(await edits(page)).toMatchObject([
     { edit: "write", record: { value: { id: "servo-ground", colour: "white" } }, based_on: "wire-servo-ground" },
@@ -369,8 +370,8 @@ test("a change that cannot be saved says so and changes nothing", async ({ page 
   await expect(page.locator("[data-wire]")).toHaveCount(8);
   await page.getByRole("button", { name: "Add from a list" }).click();
   const form = page.getByRole("form", { name: "Add a wire" });
-  await form.getByLabel("From").selectOption({ label: "Uno A4" });
-  await form.getByLabel("To").selectOption({ label: "Button A2" });
+  await choose(form.getByLabel("From"), { label: "Uno A4" });
+  await choose(form.getByLabel("To"), { label: "Button A2" });
   await form.getByRole("button", { name: "Add the wire" }).click();
   await expect(form.getByRole("alert")).toContainText("The disk is full.");
   // The choice stays, for another try.

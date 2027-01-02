@@ -1,6 +1,7 @@
 // The example as a person sees it first: its own shapes, a run, and a fix that is another size.
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { deskArm } from "./desk-arm";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { runSettings, tab } from "./panel";
@@ -24,7 +25,7 @@ async function clash(page: Page, core: Core = {}) {
   await page.getByRole("button", { name: "Send message" }).press("Enter");
   await tab(page, "Model");
   await runSettings(page);
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(run(page)).toContainText("Arm hits Lid after 0.58 s, when Shoulder is at 41 degrees.", {
     timeout: 60_000,

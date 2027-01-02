@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -127,7 +128,7 @@ test("a weighed part is saved as the user's measurement, for the core to mark", 
   await open(page);
   await show(page);
   await unfold(page, "Correct by weighing");
-  await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
+  await choose(page.getByLabel("Part", { exact: true }), { label: "Arm" });
   await page.getByLabel("Grams shown").fill("12");
   await page.locator("#panel-materials").getByLabel("Pieces").fill("2");
   await page.getByRole("button", { name: "Save the weight" }).press("Enter");
@@ -144,7 +145,7 @@ test("a second weighing on the same day is the one that counts", async ({ page }
   await open(page);
   await show(page);
   await unfold(page, "Correct by weighing");
-  await page.getByLabel("Part", { exact: true }).selectOption({ label: "Arm" });
+  await choose(page.getByLabel("Part", { exact: true }), { label: "Arm" });
   for (const grams of ["120", "12"]) {
     await page.getByLabel("Grams shown").fill(grams);
     await page.getByRole("button", { name: "Save the weight" }).click();
@@ -167,8 +168,8 @@ test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await found.first().getByRole("button", { name: /^Add/ }).click();
   const made = page.getByRole("region", { name: "What the parts are made of" });
   const wood = await made.getByLabel("Base").locator("option").last().textContent();
-  await made.getByLabel("Base").selectOption({ label: wood ?? "" });
-  await page.getByLabel("Part", { exact: true }).selectOption({ label: "Base" });
+  await choose(made.getByLabel("Base"), { label: wood ?? "" });
+  await choose(page.getByLabel("Part", { exact: true }), { label: "Base" });
   await page.getByRole("checkbox", { name: /Also keep a copy/ }).check();
   // A figure that nobody gave must not become a measurement, so it starts empty and is needed.
   await expect(page.getByLabel("Moisture in the wood, %")).toHaveValue("");

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -174,7 +175,7 @@ test("pieces that touch are tinted and named, and nothing is while they are apar
   await expect(page.locator("canvas")).toHaveAttribute("data-lit", "");
   // Once the run is over its worker has ended, so Reset goes back to the records,
   // where nothing has been checked for contact.
-  await page.getByLabel("Speed").selectOption("4");
+  await choose(page.getByLabel("Speed"), "4");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("time")).toContainText("3.00 of 3 s", { timeout: 60_000 });
   await page.locator("#run-bar").getByRole("button", { name: "Stop", exact: true }).click();
@@ -194,7 +195,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Model");
   const points = () => page.locator("canvas").getAttribute("data-path").then(Number);
-  await page.getByLabel("Speed").selectOption("4");
+  await choose(page.getByLabel("Speed"), "4");
   await page.getByRole("button", { name: "Start" }).click();
   // A busy computer runs it slower than it is asked to.
   await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s", { timeout: 60_000 });
@@ -204,7 +205,7 @@ test("Reset clears the paths the pieces took", async ({ page }) => {
   await expect.poll(points).toBe(2);
   // Part way through, the worker is still there and answers with time zero.
   await page.getByRole("button", { name: "Run settings" }).click();
-  await page.getByLabel("Step length").selectOption("1");
+  await choose(page.getByLabel("Step length"), "1");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("Simulated time 1.00");
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -239,13 +240,13 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
   await page.locator("#run-bar").getByRole("button", { name: "Stop", exact: true }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 0.00");
 
-  await page.getByLabel("Speed").selectOption("4");
+  await choose(page.getByLabel("Speed"), "4");
   await page.getByRole("button", { name: "Start" }).press("Enter");
   await expect(page.getByTestId("time")).toContainText("Simulated time 3.00 of 3 s", { timeout: 60_000 });
   // There is nothing past the end to step to.
   await expect(page.getByRole("button", { name: "Step", exact: true })).toBeDisabled();
   // A finished run starts again from the beginning.
-  await page.getByLabel("Speed").selectOption("0.1");
+  await choose(page.getByLabel("Speed"), "0.1");
   await page.getByRole("button", { name: "Start" }).press("Enter");
   await expect.poll(() => time(page)).toBeLessThan(1);
   await expect(page.getByTestId("pace")).toContainText(/0\.1 of real time|Running/);
@@ -256,7 +257,7 @@ test("a run starts, pauses, steps, resets and changes speed by keyboard", async 
 test("a run goes on behind another panel in view, and pauses when none shows it", async ({ page }) => {
   await open(page, { firmware: true, shapes: true });
   await tab(page, "Model");
-  await page.getByLabel("Speed").selectOption("0.1");
+  await choose(page.getByLabel("Speed"), "0.1");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("pace")).toContainText("real time");
   // The model alone keeps the run going too.

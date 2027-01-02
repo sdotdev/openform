@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { example } from "../../../../crates/contracts/ts/example";
+import { choose } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -100,7 +101,7 @@ test("Undo asks before it deletes what was changed since", async ({ page }) => {
   await expect(wires(page)).toHaveCount(example.wires.length + 2);
   const colour = async (net: RegExp, wire: string, to: string) => {
     await page.getByRole("region", { name: "What is joined" }).getByRole("button", { name: net }).click();
-    await page.getByRole("listitem", { name: wire }).getByLabel("Colour").selectOption(to);
+    await choose(page.getByRole("listitem", { name: wire }).getByLabel("Colour"), to);
   };
   await colour(/R2 1/, "Uno 13 to R2 1", "White");
   await expect(page.getByRole("listitem", { name: "Uno 13 to R2 1" }).getByLabel("Colour")).toHaveValue("white");
