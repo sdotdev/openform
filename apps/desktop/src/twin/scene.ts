@@ -253,15 +253,32 @@ export interface Throw extends Thrown {
 }
 
 /** Two chevrons that point to the right of the picture. */
+/** How much bigger than the shape its sheet of light is, so that the glow has somewhere to fade out. */
+const SPILL = 1.4;
+
+/** Two chevrons pointing +x, as light: a soft-edged shape with a glow and a faint pool around it. */
 function chevrons() {
   const canvas = document.createElement("canvas");
-  canvas.width = 160;
-  canvas.height = 128;
+  canvas.width = 160 * SPILL;
+  canvas.height = 128 * SPILL;
   const to = canvas.getContext("2d");
-  if (to) {
-    to.strokeStyle = "white";
-    to.lineWidth = 24;
-    to.lineJoin = "miter";
+  if (!to) return new CanvasTexture(canvas);
+  const pool = to.createRadialGradient(112, 90, 0, 112, 90, 90);
+  pool.addColorStop(0, "rgba(255,255,255,0.14)");
+  pool.addColorStop(1, "rgba(255,255,255,0)");
+  to.fillStyle = pool;
+  to.fillRect(0, 0, canvas.width, canvas.height);
+  to.translate(32, 26);
+  to.shadowColor = "white";
+  // A wide faint bloom, then the core, its edge softened as a lens at that distance leaves it.
+  for (const [width, alpha, blur] of [
+    [34, 0.18, 22],
+    [22, 0.55, 8],
+    [15, 0.9, 5],
+  ] as const) {
+    to.strokeStyle = `rgba(255,255,255,${alpha})`;
+    to.lineWidth = width;
+    to.shadowBlur = blur;
     for (const x of [18, 84]) {
       to.beginPath();
       to.moveTo(x, 12);
@@ -271,6 +288,52 @@ function chevrons() {
     }
   }
   return new CanvasTexture(canvas);
+}
+
+/**
+ * The sheet of light one shape makes on the ground, with the faint beam down to it, in the ground's
+ * own frame around the middle of the shape. The far side is wider and dimmer, as a slanted
+ * projection leaves it.
+ */
+function cast(t: Throw, map: CanvasTexture) {
+  const sheet = new PlaneGeometry(t.width * SPILL, t.width * 0.8 * SPILL, 16, 16);
+  sheet.rotateZ((THROWN_WAYS.indexOf(t.points) * Math.PI) / 2);
+  const away = Math.hypot(t.x, t.y);
+  const [ux, uy] = away > 0 ? [t.x / away, t.y / away] : [0, 0];
+  const at = sheet.getAttribute("position");
+  const light = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const [x, y] = [at.getX(i), at.getY(i)];
+    const along = x * ux + y * uy;
+    // How much further from the light this spot is than the middle: 1 right under it.
+    const far = away > t.width ? (away + along) / away : 1;
+    at.setXY(i, along * ux + (x - along * ux) * far, along * uy + (y - along * uy) * far);
+    light.fill(1 / (far * far), i * 3, i * 3 + 3);
+  }
+  sheet.setAttribute("color", new BufferAttribute(light, 3));
+  const glow = {
+    transparent: true,
+    side: DoubleSide,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    vertexColors: true,
+  };
+  const mesh = new Mesh(sheet, new MeshBasicMaterial({ ...glow, map }));
+
+  // The beam: from the light to the corners of the shape, gone by the time it reaches the ground,
+  // where the shape itself takes over.
+  const corners = [0, 16, at.count - 1, at.count - 17].map((i) => [at.getX(i) / SPILL, at.getY(i) / SPILL, 0]);
+  const sides = corners.flatMap((c, i) => [[-t.x, -t.y, t.height], c, corners[(i + 1) % 4] ?? c]);
+  const beam = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(sides.flat(), 3));
+  beam.setAttribute(
+    "color",
+    new Float32BufferAttribute(
+      sides.flatMap((_, i) => (i % 3 ? [0, 0, 0] : [1, 1, 1])),
+      3,
+    ),
+  );
+  mesh.add(new Mesh(beam, new MeshBasicMaterial({ ...glow, opacity: 0.1 })));
+  return mesh;
 }
 
 /** A round spot that fades towards its edge. */
@@ -900,20 +963,20 @@ export class View {
     const moved = key !== this.#threwAt;
     this.#threwAt = key;
     if (moved) {
-      for (const mesh of this.#thrown.values()) {
-        mesh.removeFromParent();
-        mesh.geometry.dispose();
-        mesh.material.dispose();
+      for (const sheet of this.#thrown.values()) {
+        sheet.removeFromParent();
+        for (const mesh of [sheet, ...(sheet.children as Mesh<BufferGeometry, MeshBasicMaterial>[])]) {
+          mesh.geometry.dispose();
+          mesh.material.dispose();
+        }
       }
       this.#thrown.clear();
       for (const [id, t] of shapes) {
         if (!this.#pieces.has(id)) continue;
         this.#chevrons ??= chevrons();
-        const material = new MeshBasicMaterial({ map: this.#chevrons, transparent: true, side: DoubleSide });
-        const mesh = new Mesh(new PlaneGeometry(t.width, t.width * 0.8), material);
+        const mesh = cast(t, this.#chevrons);
         // x and y lie on the ground, whichever way the project calls up.
         mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), this.#camera.up);
-        mesh.rotateZ((THROWN_WAYS.indexOf(t.points) * Math.PI) / 2);
         this.#thrown.set(id, mesh);
         this.#scene.add(mesh);
       }
@@ -923,7 +986,8 @@ export class View {
       mesh.visible = t?.on ?? false;
       const at = this.#pieces.get(id)?.position;
       if (!t || !at) continue;
-      mesh.material.color.set(t.colour);
+      for (const child of [mesh, ...(mesh.children as Mesh<BufferGeometry, MeshBasicMaterial>[])])
+        child.material.color.set(t.colour);
       // Follows the light without reframing, so that the view stays as the person left it.
       mesh.position.set(t.x, t.y, 0).applyQuaternion(mesh.quaternion).add(at);
       mesh.position.addScaledVector(this.#camera.up, -t.height);
