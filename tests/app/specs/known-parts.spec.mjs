@@ -83,11 +83,11 @@ describe("the known parts", () => {
     expect(height).toBeGreaterThan(25);
 
     await picked.$("summary=What holds it, and how it moves").click();
-    await choose("section[data-under] [role=combobox][id$=\'-by\']", "Something outside, such as the desk");
+    await choose("section[data-under] [role=combobox][id$='-by']", "Something outside, such as the desk");
     await button("Save how it is held").click();
     await expect(picked).toHaveText(expect.stringContaining("It is held still from outside"));
     expect(knob().held).toBe(true);
-    await choose("section[data-under] [role=combobox][id$=\'-by\']", "Small servo");
+    await choose("section[data-under] [role=combobox][id$='-by']", "Small servo");
     await button("Save how it is held").click();
     await expect(picked).toHaveText(expect.stringContaining("It turns on Small servo, driven by Small servo."));
     expect(knob().held).toBe(false);

@@ -51,7 +51,12 @@ export async function more(title) {
 /** Chooses from one of openform's lists, as a person does. */
 export async function choose(list, text) {
   await $(list).click();
-  await $(`//*[@role="option"][normalize-space()="${text}"]`).click();
+  // A list that was open before can still be in the page, out of sight.
+  const option = await browser.waitUntil(async () => {
+    for (const one of await $$(`//*[@role="option"][normalize-space()="${text}"]`))
+      if (await one.isDisplayed()) return one;
+  });
+  await option.click();
 }
 
 export async function ready() {
