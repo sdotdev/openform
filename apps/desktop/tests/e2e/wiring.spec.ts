@@ -178,7 +178,7 @@ test("a wire is dragged from a pin to another, and can be coloured and undone", 
   await accessible(page);
   await shot(page, "wiring-dragged");
   await choose(card(page).getByLabel("Colour"), "White");
-  await expect(card(page).getByLabel("Colour").locator("option:checked")).toHaveText("White");
+  await expect(card(page).getByLabel("Colour")).toHaveText("White");
   await card(page).getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("[data-wire]")).toHaveCount(8);
   await expect(card(page)).toHaveCount(0);
@@ -331,17 +331,17 @@ test("what is chosen in the lists is kept, and shown in the drawing", async ({ p
   // What is chosen is still there after a look at another tab.
   await tab(page, "Parts");
   await tab(page, "Wiring");
-  await expect(form.getByLabel("To").locator("option:checked")).toHaveText("Button A2");
+  await expect(form.getByLabel("To")).toHaveText("Button A2");
   await form.getByRole("button", { name: "Add the wire" }).click();
   await expect(form).toContainText("The wire was added.");
-  await expect(form.getByLabel("From").locator("option:checked")).toHaveText("Choose a pin");
+  await expect(form.getByLabel("From")).toHaveText("Choose a pin");
 });
 
 test("a wire is given a colour, taken away and put back", async ({ page }) => {
   await open(page, { example: true });
   await net(page, /Uno GND.*Shoulder servo/).click();
   const wire = page.getByRole("listitem", { name: "Uno GND to Shoulder servo GND" });
-  await expect(wire.getByLabel("Colour").locator("option:checked")).toHaveText("Brown");
+  await expect(wire.getByLabel("Colour")).toHaveText("Brown");
   await choose(wire.getByLabel("Colour"), "White");
   await expect(net(page, /Uno GND.*Shoulder servo/)).toContainText("white");
   expect(await edits(page)).toMatchObject([
@@ -375,7 +375,7 @@ test("a change that cannot be saved says so and changes nothing", async ({ page 
   await form.getByRole("button", { name: "Add the wire" }).click();
   await expect(form.getByRole("alert")).toContainText("The disk is full.");
   // The choice stays, for another try.
-  await expect(form.getByLabel("To").locator("option:checked")).toHaveText("Button A2");
+  await expect(form.getByLabel("To")).toHaveText("Button A2");
 });
 
 test("a project that is only read shows its wiring, and offers no change", async ({ page }) => {

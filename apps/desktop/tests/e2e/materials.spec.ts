@@ -167,8 +167,8 @@ test("a corrected copy of a wood asks how damp it was", async ({ page }) => {
   await pick(found.first());
   await found.first().getByRole("button", { name: /^Add/ }).click();
   const made = page.getByRole("region", { name: "What the parts are made of" });
-  const wood = await made.getByLabel("Base").locator("option").last().textContent();
-  await choose(made.getByLabel("Base"), { label: wood ?? "" });
+  await made.getByLabel("Base").click();
+  await page.getByRole("option").last().click();
   await choose(page.getByLabel("Part", { exact: true }), { label: "Base" });
   await page.getByRole("checkbox", { name: /Also keep a copy/ }).check();
   // A figure that nobody gave must not become a measurement, so it starts empty and is needed.

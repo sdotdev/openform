@@ -1,10 +1,20 @@
 // From the shadcn registry. Edited: filled with no outline, and one thin accent edge on focus (UI-RULES).
+
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
 import type * as React from "react";
 import { Check as CheckIcon, ChevronDown as ChevronDownIcon, ChevronUp as ChevronUpIcon } from "../icons";
 
-const Select = SelectPrimitive.Root;
+/** Base UI adds a `<style>` to hide the list's scrollbar, which the app's CSP refuses. The rule is in
+ * styles.css instead. */
+function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
+  return (
+    <CSPProvider disableStyleElements>
+      <SelectPrimitive.Root {...props} />
+    </CSPProvider>
+  );
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return <SelectPrimitive.Group data-slot="select-group" className={cn("scroll-my-1 p-1", className)} {...props} />;
@@ -35,7 +45,10 @@ function SelectTrigger({
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon render={<ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />} />
+      {/* The icon is a child: as `render`, Base UI gives it children of its own, and it takes none. */}
+      <SelectPrimitive.Icon render={<span className="flex" />}>
+        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+      </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
 }
