@@ -387,6 +387,7 @@ export function App({
         projects={projects}
         views={views}
         onSettings={openSettings}
+        onExamples={() => setSettings("examples")}
         onSkills={() => setSettings("skills")}
         onChat={closeSettings}
         onShortcuts={() => setShortcuts(true)}

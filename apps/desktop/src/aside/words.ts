@@ -78,7 +78,9 @@ export function differences(now: ProjectRecord | undefined, written: ProjectReco
       }
       return;
     }
-    all.push({ field: path.join(" › "), now: say(a), written: say(b) });
+    // A part's value is often named as the part's field is: "mass › mass" says it once.
+    const name = path.filter((step, at) => step !== path[at - 1]).join(" › ");
+    all.push({ field: name.charAt(0).toUpperCase() + name.slice(1), now: say(a), written: say(b) });
   };
   walk([], now?.value, written?.value);
   return all;

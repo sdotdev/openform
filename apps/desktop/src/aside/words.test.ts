@@ -21,7 +21,7 @@ describe("changes that were not taken over", () => {
 
   it("shows only what is different, also when something is new or gone", () => {
     expect(differences(need("Lifts 200 g"), need("Lifts 20 g"))).toEqual([
-      { field: "text", now: "Lifts 200 g", written: "Lifts 20 g" },
+      { field: "Text", now: "Lifts 200 g", written: "Lifts 20 g" },
     ]);
     expect(differences(need("a"), need("a"))).toEqual([]);
     expect(differences(undefined, { record: "brief", value: "New" })).toEqual([
@@ -30,7 +30,7 @@ describe("changes that were not taken over", () => {
     const part = (list: unknown) =>
       ({ record: "part", value: { id: "a", pin_list: list } }) as unknown as ProjectRecord;
     expect(differences(part([{ x: 1 }]), part([{ x: 1 }, { x: 2 }]))).toEqual([
-      { field: "pin list › 2", now: "nothing", written: '{"x":2}' },
+      { field: "Pin list › 2", now: "nothing", written: '{"x":2}' },
     ]);
   });
 
