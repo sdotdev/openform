@@ -1342,15 +1342,21 @@ export class Cad {
         }
         const settings = mass.process.settings ?? DEFAULT_PRINT;
         const found = await this.#client.run({ job: "weigh", mesh, settings, material, date: today() });
-        // The part may have changed meanwhile, and then the next look weighs it.
         const estimate = found.part;
-        if (estimate.state !== "known" || this.#part(part.id) !== part) continue;
-        const kept = mass.masses.filter(
+        if (estimate.state !== "known") continue;
+        // Every write reads the project anew, so compare what was weighed, not the object.
+        const now = this.#part(part.id);
+        const made = now.mass;
+        if (made.from !== "calculated" || `${now.id} ${madeFor(this.#opened().project, made, true)}` !== key) {
+          this.#weighed.delete(key);
+          continue;
+        }
+        const kept = made.masses.filter(
           (m) => !(m.mass.state === "known" && m.mass.evidence.source === estimate.evidence.source),
         );
         const masses = [...kept, { mass: estimate, made_for: "" }];
         const process = { process: "printed" as const, settings };
-        await this.session.write([{ record: "part", value: { ...part, mass: { ...mass, process, masses } } }]);
+        await this.session.write([{ record: "part", value: { ...now, mass: { ...made, process, masses } } }]);
       } catch {
         // The weight stays unknown, and the panel says so.
         this.#weighed.delete(key);
