@@ -311,6 +311,12 @@ impl Codex {
             }
             params["config"] = json!({ "mcp_servers": { (crate::TOOLS_SERVER): server } });
         }
+        // In "Auto" what the sandbox allows runs unseen, so the user's own Codex
+        // settings may not widen it.
+        if !self.open.every_change {
+            params["config"]["sandbox_workspace_write"] =
+                json!({ "network_access": false, "writable_roots": [] });
+        }
         let method = if let Some(thread) = &self.open.resume {
             params["threadId"] = json!(thread);
             "thread/resume"
@@ -503,7 +509,8 @@ impl Codex {
         let (policy, reviewer) = self.approvals();
         let got = &result["approvalsReviewer"];
         let asks = result["approvalPolicy"] == policy && (got == reviewer || got == "user");
-        let held = matches!(sandbox, "workspaceWrite" | "readOnly");
+        let open_net = !self.open.every_change && result["sandbox"]["networkAccess"] == true;
+        let held = matches!(sandbox, "workspaceWrite" | "readOnly") && !open_net;
         if !asks || !held {
             let what = if asks {
                 "stay inside its sandbox"

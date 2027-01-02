@@ -3591,24 +3591,37 @@ fn in_auto_a_program_may_run_a_command_without_asking() {
 
 #[test]
 fn in_auto_claude_uses_its_own_auto_mode() {
-    for (modes, wanted) in [
-        (["default", "auto"].as_slice(), "auto"),
-        (&["default"], "default"),
+    let mode = |now: &str| json!({ "configOptions": [{ "id": "mode", "currentValue": now }] });
+    // The middle one lists "auto" and the model has none.
+    for (listed, asked, got) in [
+        (true, "auto", "auto"),
+        (true, "auto", "acceptEdits"),
+        (false, "default", "default"),
     ] {
         let open = Open {
             every_change: false,
             ..open()
         };
         let mut talk = Talk::begin(Provider::Claude, open);
-        let modes: Vec<Value> = modes.iter().map(|id| json!({ "id": id })).collect();
-        let current = if wanted == "auto" { "default" } else { "auto" };
-        let reply = json!({ "sessionId": "s1",
-            "modes": { "currentModeId": current, "availableModes": modes } });
-        let out = talk.reply("session/new", &reply);
-        let set = out.iter().find_map(|o| match o {
-            Output::Send(m) if m["method"] == "session/set_mode" => Some(m.clone()),
-            _ => None,
-        });
-        assert_eq!(set.unwrap()["params"]["modeId"], wanted);
+        let modes = if listed { "auto" } else { "default" };
+        talk.reply(
+            "session/new",
+            &json!({ "sessionId": "s1", "modes": { "availableModes": [{ "id": modes }] } }),
+        );
+        let set = |talk: &Talk| {
+            let sent = talk
+                .sent()
+                .rfind(|m| m["method"] == "session/set_config_option");
+            sent.unwrap()["params"]["value"].clone()
+        };
+        assert_eq!(set(&talk), asked);
+        assert!(!talk.is_ready());
+        talk.reply("session/set_config_option", &mode(got));
+        if got == "acceptEdits" {
+            assert_eq!(set(&talk), "default");
+            assert!(!talk.is_ready());
+            talk.reply("session/set_config_option", &mode("default"));
+        }
+        assert!(talk.is_ready());
     }
 }
