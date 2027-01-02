@@ -1552,7 +1552,10 @@ fn changed(histories: &Histories, source: Source, provider: Provider) {
 
 /// The others need a terminal.
 fn can_sign_in(provider: Provider) -> bool {
-    matches!(provider, Provider::Codex | Provider::Gemini | Provider::Grok)
+    matches!(
+        provider,
+        Provider::Codex | Provider::Gemini | Provider::Grok
+    )
 }
 
 /// `own_copy` is openform's download of the program, where that is the one in use. No

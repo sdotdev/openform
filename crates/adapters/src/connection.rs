@@ -167,6 +167,9 @@ fn not_added() -> CommandError {
     )
 }
 
+/// How long a program has to answer before it is ended all the same.
+const LEAVING: Duration = Duration::from_secs(3);
+
 enum Input {
     Call(Call),
     /// Look at what became of the start.
@@ -1071,7 +1074,30 @@ impl Worker {
                     let outputs = self.adapter.stop();
                     let _ = self.perform(outputs);
                 }
+                self.leave();
                 self.finish(CloseReason::Closed, None);
+            }
+        }
+    }
+
+    /// Lets the adapter say its last words, and waits a short while for the answer.
+    fn leave(&mut self) {
+        if self.state == State::Closed {
+            return;
+        }
+        let outputs = self.adapter.leave();
+        if self.perform(outputs).is_err() {
+            return;
+        }
+        let until = Instant::now() + LEAVING;
+        while self.adapter.leaving() && self.state != State::Closed {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.input.recv_timeout(left) {
+                Ok((number, input @ Input::Line(..))) if number == self.number => self.take(input),
+                Ok((number, Input::End)) if number == self.number => break,
+                Ok((_, Input::Call(call))) => refuse(call),
+                Ok(_) => {}
+                Err(_) => break,
             }
         }
     }

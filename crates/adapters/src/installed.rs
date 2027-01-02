@@ -198,7 +198,11 @@ fn own(
     // `antigravity` on the `PATH` is the editor, so it is not looked for.
     let (names, places, from): (&[&str], &[&str], &str) = match provider {
         Provider::Gemini => (
-            if cfg!(windows) { &["agy.exe"] } else { &["agy"] },
+            if cfg!(windows) {
+                &["agy.exe"]
+            } else {
+                &["agy"]
+            },
             &["AppData/Local/agy/bin"],
             "https://antigravity.google/docs/cli",
         ),
