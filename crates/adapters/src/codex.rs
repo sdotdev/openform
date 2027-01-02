@@ -39,6 +39,7 @@ enum Pending {
     Models,
     /// The session was archived, and is brought back to go on with it.
     Unarchive,
+    Archive,
     Prompt,
     Add,
     Interrupt,
@@ -76,6 +77,10 @@ pub struct Codex {
     /// Whether it was told to open the session.
     opening: bool,
     unarchived: bool,
+    /// Whether this chat holds a request, now or from an earlier time.
+    used: bool,
+    /// The request to archive, until its answer comes.
+    leaving: Option<Json>,
     /// Codex's own names. A thread is a session.
     thread: Option<String>,
     current: Option<String>,
@@ -213,6 +218,8 @@ impl Codex {
             account: None,
             opening: false,
             unarchived: false,
+            used: false,
+            leaving: None,
             thread: None,
             current: None,
             pictures: vec![],
@@ -436,6 +443,7 @@ impl Codex {
             }
             Pending::Open => self.opened(&result),
             Pending::Unarchive => self.open(),
+            Pending::Archive => {}
             Pending::Settings => {
                 self.own_model = owned(&result["config"]["model"]);
                 self.request("model/list", json!({}), Pending::Models);
@@ -584,6 +592,7 @@ impl Codex {
             // deadline for Stop sees to it.
             // No turn runs, or one that takes nothing more, such as a review.
             Pending::Add => self.turn.push(Output::Added(false)),
+            Pending::Archive => {}
             Pending::Interrupt | Pending::Helper => {}
             // With a model switched off, its own might be that one.
             Pending::Settings | Pending::Models
@@ -1203,6 +1212,7 @@ impl Adapter for Codex {
     }
 
     fn prompt(&mut self, text: &str) -> Vec<Output> {
+        self.used = true;
         self.turn.begin();
         let input = self.input(text);
         let mut params = json!({ "threadId": self.thread, "input": input });
@@ -1260,6 +1270,33 @@ impl Adapter for Codex {
             None => self.stop_when_known = true,
         }
         self.turn.take()
+    }
+
+    /// An archived chat is out of the lists of Codex's own apps and ChatGPT's.
+    /// Opening it again brings it back, see `refused`.
+    fn leave(&mut self) -> Vec<Output> {
+        if let Some(thread) = self.thread.clone()
+            && (self.used || self.open.resume.is_some())
+        {
+            let params = json!({ "threadId": thread });
+            let message = self.rpc.request("thread/archive", params, Pending::Archive);
+            self.leaving = Some(message["id"].clone());
+            self.turn.push(Output::Send(message));
+        }
+        self.turn.take()
+    }
+
+    fn hear(&mut self, line: &[u8]) {
+        if let Ok(said) = serde_json::from_slice::<Json>(line)
+            && said.get("method").is_none()
+            && said.get("id") == self.leaving.as_ref()
+        {
+            self.leaving = None;
+        }
+    }
+
+    fn leaving(&self) -> bool {
+        self.leaving.is_some()
     }
 
     fn receive(&mut self, line: &[u8]) -> Vec<Output> {

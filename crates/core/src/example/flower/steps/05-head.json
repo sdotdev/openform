@@ -1,0 +1,15 @@
+{
+  "title": "Glue on the head",
+  "instruction": "Push the head down onto the top of the stem until the two are level.",
+  "tools": [
+    "Glue"
+  ],
+  "check": "It sits flat and does not rock.",
+  "pieces": [
+    "head"
+  ],
+  "wires": [],
+  "after": [
+    "04-stem"
+  ]
+}

@@ -3,6 +3,7 @@
 // does not matter how the change was made: by a file the agent wrote, or a card.
 
 import type { Artifact, ArtifactRef, OpenedProject, ProjectRecord, RecordChange, RecordRef } from "@openform/contracts";
+import { DEFAULT_PRINT, ESTIMATE } from "@openform/materials/print";
 
 export interface One {
   target: RecordRef;
@@ -116,9 +117,25 @@ export function fieldsChanged(was: unknown, now: unknown, at: string[] = [], out
 const revisions = (all: RecordChange[]) => new Map(all.map((r) => [keyOf(r.target), r.revision ?? ""]));
 
 /** What differs, or nothing when the turn left the project as it was. */
+/**
+ * What tells one state of each record from another: its revision. A print is told apart by what it
+ * is, because openform writes its estimated weight by itself, and that is nobody's change.
+ */
+function stamps(opened: OpenedProject): Map<string, string> {
+  const all = revisions(opened.revisions);
+  for (const part of opened.project.parts) {
+    const { mass } = part;
+    if (mass.from !== "calculated" || mass.process.process !== "printed") continue;
+    const process = { ...mass.process, settings: mass.process.settings ?? DEFAULT_PRINT };
+    const masses = mass.masses.filter((m) => !(m.mass.state === "known" && m.mass.evidence.source === ESTIMATE));
+    all.set(keyOf({ record: "part", id: part.id }), JSON.stringify({ ...part, mass: { ...mass, process, masses } }));
+  }
+  return all;
+}
+
 export function turnChange(before: OpenedProject, after: OpenedProject): TurnChange | undefined {
   const [was, is] = [held(before), held(after)];
-  const [then, now] = [revisions(before.revisions), revisions(after.revisions)];
+  const [then, now] = [stamps(before), stamps(after)];
   const change: TurnChange = { added: [], changed: [], removed: [], now: {} };
   for (const [key, { target, name, value }] of is) {
     const old = was.get(key);
@@ -148,7 +165,7 @@ export interface Undo {
 
 export function undoOf(change: TurnChange, opened: OpenedProject): Undo {
   const is = held(opened);
-  const now = revisions(opened.revisions);
+  const now = stamps(opened);
   const undo: Undo = { write: [], gone: [], restore: [], since: [], cannot: [] };
   for (const { target, name } of change.added) {
     const key = keyOf(target);

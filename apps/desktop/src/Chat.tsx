@@ -1,6 +1,8 @@
 // The chat beside the product. It talks to a real agent, or says plainly that
 // there is none to talk to. It never answers by itself.
+
 import { useContext } from "react";
+import { LoadingRows } from "@/components/openform/loading";
 import { useProject } from "./context";
 import { preloadable } from "./preloadable";
 import { SessionsContext } from "./sessions/context";
@@ -34,5 +36,5 @@ export function Chat() {
   const agents = useContext(SessionsContext);
   if (!agents) return <NoAgents />;
   // It draws its own section, so that focus moved to it can go on to Deny.
-  return <Talk fallback={<p className="p-4 text-muted-foreground">Loading the chat…</p>} />;
+  return <Talk fallback={<LoadingRows />} />;
 }

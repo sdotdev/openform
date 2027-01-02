@@ -1,0 +1,51 @@
+{
+  "id": "stem-shape",
+  "name": "Stem, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "stem"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "stem-code"
+        },
+        "revision": "5fc6c89cd419af0b62f0e33bae373f82d5e088ef38fe873f7e14b7c43c37ddba"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Stem/view.bin",
+        "bytes": 720,
+        "sha256": "aa6e89d76449ea48fad3d21da4df48c54b6f67c7eae8f5dd4bafd0e02d4b074e"
+      },
+      {
+        "path": "cad/Stem/part.solids.json",
+        "bytes": 232,
+        "sha256": "e115a2b3a7b318ac0e6b9e881b775cb24adb11b598884065696cf315c72791ce"
+      },
+      {
+        "path": "cad/Stem/shape.json",
+        "bytes": 1222,
+        "sha256": "f48d7aa1776a7d185a59057cf431f2b2797b5da4773d74f51cb6d69734e16065"
+      },
+      {
+        "path": "cad/Stem/part.step",
+        "bytes": 15833,
+        "sha256": "77bbb3aeaefcd61aa8f01148efae404e9de91d81c721d14fc7d95ce3cb70fe6e"
+      }
+    ]
+  }
+}

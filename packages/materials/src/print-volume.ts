@@ -1,7 +1,7 @@
 import type { PrintSettings } from "@openform/contracts";
 import type { CrossSection, Manifold, ManifoldToplevel } from "manifold-3d";
-import type { Mesh } from "./mesh";
-import { measureSolid } from "./solid";
+import type { Mesh } from "./mesh.ts";
+import { measureSolid } from "./solid.ts";
 
 export interface PrintVolume {
   /** Plastic that stays in the part, in mm³. */

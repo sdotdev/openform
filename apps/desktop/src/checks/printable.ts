@@ -15,6 +15,28 @@ const cross = (a: Point, b: Point): Point => [
 ];
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+/** A base is taken to be this thick at most, and a piece that stands on it this tall at least. */
+const BASE_MM = 8;
+const TALL_MM = 40;
+
+/**
+ * How far something narrow stands above a wide base, or 0. Such a part is better
+ * printed as two: the tall piece on its own, joined by a tab in a slot.
+ */
+function tall(positions: Float32Array, floor: number, [width, depth, height]: Point) {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) {
+    if ((positions[i + 2] as number) <= floor + BASE_MM) continue;
+    x0 = Math.min(x0, positions[i] as number);
+    x1 = Math.max(x1, positions[i] as number);
+    y0 = Math.min(y0, positions[i + 1] as number);
+    y1 = Math.max(y1, positions[i + 1] as number);
+  }
+  // shortcut: one box around all that stands up, so two posts in far corners read as one wide thing.
+  const narrow = (x1 - x0) * (y1 - y0) < 0.4 * width * depth;
+  return narrow && height - BASE_MM >= TALL_MM ? height : 0;
+}
+
 export function printable({ positions, triangles }: Pick<Mesh, "positions" | "triangles">) {
   const at = (i: number): Point => [positions[3 * i] ?? 0, positions[3 * i + 1] ?? 0, positions[3 * i + 2] ?? 0];
   const faces: { a: Point; u: Point; v: Point; middle: Point; normal: Point; area: number }[] = [];
@@ -72,5 +94,5 @@ export function printable({ positions, triangles }: Pick<Mesh, "positions" | "tr
     }
     wall = Math.min(wall, near);
   }
-  return { size, overhang_mm2: overhang, wall_mm: wall };
+  return { size, overhang_mm2: overhang, wall_mm: wall, tall_mm: tall(positions, min[2], size) };
 }

@@ -39,7 +39,10 @@ fn path(d: &str) -> bool {
             count > 0 && count % each == 0
         }
     };
-    let starts: Vec<usize> = d.match_indices(char::is_alphabetic).map(|(at, _)| at).collect();
+    let starts: Vec<usize> = d
+        .match_indices(char::is_alphabetic)
+        .map(|(at, _)| at)
+        .collect();
     d.len() <= 3000
         && d.starts_with('M')
         && starts

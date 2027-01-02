@@ -13,10 +13,12 @@ import type {
   RecordRef,
 } from "@openform/contracts";
 import { known, recordOf } from "@openform/library";
+import { materials } from "@openform/materials";
+import { DEFAULT_PRINT } from "@openform/materials/print";
 import { shift } from "@openform/twin";
 import type { Language } from "../cad/build";
 import { changeOf, draftOf, OUTSIDE, withChoice } from "../cad/holding";
-import type { Design, DesignJoint, Which } from "./blocks";
+import type { Design, DesignJoint, DesignPart, Which } from "./blocks";
 
 export interface Shape {
   partId: string;
@@ -39,6 +41,28 @@ const same = (words: string) => words.trim().toLowerCase();
 export function newRequirements<R extends { text: string }>(asked: R[], project: Pick<Project, "requirements">): R[] {
   const there = new Set(project.requirements.map((r) => same(r.text)));
   return asked.filter((r) => !there.has(same(r.text)));
+}
+
+/** The mass of a printed part. Its shape's figures come when the shape is made. */
+function printedAs(print: DesignPart["print"] = {}, project: Project, old?: Part) {
+  const was = old?.mass.from === "calculated" ? old.mass : undefined;
+  const id = print.material ?? was?.material_id ?? "pla";
+  const material = (project.materials ?? []).find((m) => m.id === id) ?? materials.find((m) => m.id === id);
+  if (material?.family !== "filament")
+    throw new Error(`There is no filament "${id}". Use one such as "pla" or "petg".`);
+  const { material: _, ...chosen } = print;
+  const none = { state: "unknown" as const, reason: "The shape has not been made yet." };
+  const settings = { ...((was?.process.process === "printed" && was.process.settings) || DEFAULT_PRINT), ...chosen };
+  return {
+    material,
+    mass: {
+      from: "calculated" as const,
+      material_id: material.id,
+      process: { process: "printed" as const, settings },
+      geometry: was?.geometry ?? { volume: none, centre: none, volume_inertia: none },
+      masses: was?.masses ?? [],
+    },
+  };
 }
 
 export const hasShape = (project: Project, partId: string) =>
@@ -144,6 +168,12 @@ export function planned(
     // One that has a shape keeps it. One whose shape could not be made last time gets it now.
     const shaped = old && hasShape(project, old.id);
     if (code && !shaped) shapes.push({ partId: id, name, code, ...(language !== "part code" && { language }) });
+    // A part that is drawn to be printed is PLA with the ordinary settings, unless the design says otherwise.
+    const printed = !entry && !part.bought && (part.print || (code && !old));
+    const mass = printed ? printedAs(part.print, project, old) : undefined;
+    if (mass && !(project.materials ?? []).some((m) => m.id === mass.material.id))
+      if (!records.some((r) => r.record === "material" && r.value.id === mass.material.id))
+        records.push({ record: "material", value: mass.material });
     if (old) {
       // A pin with another id but the same label is the same pin.
       for (const pin of pins) {
@@ -157,17 +187,20 @@ export function planned(
       const count = Math.max(old.count, part.count);
       // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
       const bought = part.bought && code && !shaped && !old.settings.bought;
-      if (lacks.length || count > old.count || bought) {
+      if (lacks.length || count > old.count || bought || mass) {
         before.push({ record: "part", value: old });
         const settings = bought ? { ...old.settings, bought: { kind: "yes" as const, value: true } } : old.settings;
-        records.push({ record: "part", value: { ...old, count, pins: [...old.pins, ...lacks], settings } });
+        records.push({
+          record: "part",
+          value: { ...old, count, pins: [...old.pins, ...lacks], settings, ...(mass && { mass: mass.mass }) },
+        });
       }
     } else {
       const value: Part = {
         id,
         name,
         count: part.count,
-        mass: { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
+        mass: mass?.mass ?? { from: "supplied", mass: none, centre_of_gravity: none, inertia: none },
         pins,
         joined_pins: [],
         shared_limits: [],

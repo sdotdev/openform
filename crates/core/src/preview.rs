@@ -15,7 +15,7 @@ use std::time::Duration;
 use openform_contracts::event::Context;
 use openform_contracts::id::{CommandId, ProjectId};
 use openform_contracts::path::ProjectPath;
-use openform_contracts::preview::{AppSerial, PreviewPick, PreviewState};
+use openform_contracts::preview::{AppSerial, PreviewPick, PreviewShare, PreviewState};
 use openform_gate::{Gate, Wanted, plain};
 use openform_processes::{Environment, Launcher, Program, Running};
 use serde::Deserialize;
@@ -90,6 +90,7 @@ struct Now {
     /// How many clicks were taken. It only grows, so that whoever looks late
     /// still sees that there was one.
     picks: u64,
+    share: Option<PreviewShare>,
     /// The speed at which the page has its serial port open.
     baud: Option<u32>,
     /// What the page sent and nothing has taken yet.
@@ -110,6 +111,8 @@ enum Said {
     PickEnded {},
     /// The page opened its serial port at this speed, or closed it with 0.
     AppOpen(u32),
+    /// Serving to the local network started, could not, or stopped.
+    Shared(Option<PreviewShare>),
     /// Text that the page sent out of its serial port.
     App(String),
     Problem {
@@ -182,6 +185,30 @@ impl Previews {
         }
     }
 
+    pub fn shared(&self, project: &ProjectId) -> Option<PreviewShare> {
+        let job = hold(&self.all).jobs.get(project).cloned()?;
+        hold(&job.now).share.clone()
+    }
+
+    /// Only a preview that is on can be shared. The script says when it is.
+    pub fn share(&self, project: &ProjectId, on: bool) {
+        let Some(job) = hold(&self.all).jobs.get(project).cloned() else {
+            return;
+        };
+        let running = {
+            let mut now = hold(&job.now);
+            now.share = None;
+            matches!(now.state, PreviewState::On { .. })
+                .then(|| now.running.clone())
+                .flatten()
+        };
+        if let Some(running) = running {
+            let line: &[u8] = if on { b"share on\n" } else { b"share off\n" };
+            // A server that has ended is seen by its output.
+            drop(running.send(line));
+        }
+    }
+
     /// Sends `tell` to the page's serial port, and takes what the page sent.
     pub fn serial(&self, project: &ProjectId, tell: &str) -> AppSerial {
         let none = AppSerial {
@@ -228,6 +255,7 @@ impl Previews {
                 picking: false,
                 picked: None,
                 picks: 0,
+                share: None,
                 baud: None,
                 app_said: String::new(),
             }),
@@ -244,6 +272,7 @@ impl Previews {
                     now.running = None;
                     now.picking = false;
                     now.picked = None;
+                    now.share = None;
                     now.baud = None;
                     if !now.stopped {
                         now.state = end;
@@ -377,6 +406,7 @@ impl Job {
             now.stopped = true;
             now.picking = false;
             now.picked = None;
+            now.share = None;
             now.state = PreviewState::Stopping;
             now.running.take()
         };
@@ -469,6 +499,7 @@ impl Job {
                 }
                 Ok(Said::PickEnded {}) => hold(&self.now).picking = false,
                 Ok(Said::AppOpen(baud)) => hold(&self.now).baud = (baud > 0).then_some(baud),
+                Ok(Said::Shared(share)) => hold(&self.now).share = share,
                 Ok(Said::App(text)) => {
                     let mut now = hold(&self.now);
                     // What nobody takes is not kept without end.

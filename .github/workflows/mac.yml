@@ -65,6 +65,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The version comes from package.json, and npm checks its signature.
       - run: npm install -g "$(node -p 'require("./package.json").packageManager')"

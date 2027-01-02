@@ -270,8 +270,13 @@ test("a second part stands beside the first, a newer file replaces one, and one 
   await expect(part(page, "lid")).toContainText(/10\.\d g/);
   expect((await last()).edits.map((e) => e.record?.record)).toEqual(["part"]);
   await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
-  await expect.poll(async () => (await last()).edits.map((e) => e.record?.record)).toEqual(["material", "part"]);
-  expect((await last()).edits[1]?.record?.value).toMatchObject({ mass: { process: { process: "printed" } } });
+  // The print's estimated weight is written afterwards, so look for the write that brought the material.
+  const added = async () =>
+    (await sent(page, "change_project"))
+      .map((c) => (c.args as { edits: Edited[] }).edits)
+      .findLast((edits) => edits[0]?.record?.record === "material");
+  await expect.poll(async () => (await added())?.map((e) => e.record?.record)).toEqual(["material", "part"]);
+  expect((await added())?.[1]?.record?.value).toMatchObject({ mass: { process: { process: "printed" } } });
 
   // The same choice stands beside the part in the Materials view, with the whole library.
   await tab(page, "Materials");

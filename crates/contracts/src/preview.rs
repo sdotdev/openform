@@ -17,6 +17,21 @@ pub struct PreviewNow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub picked: Option<PreviewPick>,
+    /// Whether the pages can be used from another device: plain pages only.
+    pub can_share: bool,
+    /// Serving to the local network, once the user has asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub share: Option<PreviewShare>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "share", rename_all = "snake_case")]
+pub enum PreviewShare {
+    /// The address to open on the other device. It carries the key to it.
+    On { url: String },
+    /// This computer has no address on a local network.
+    NoNetwork,
 }
 
 /// The serial port that the preview's page has, which openform joins to a board.

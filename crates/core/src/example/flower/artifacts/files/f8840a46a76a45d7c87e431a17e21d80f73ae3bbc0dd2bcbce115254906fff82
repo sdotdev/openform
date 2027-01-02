@@ -1,0 +1,5 @@
+// The stem that guides the post. Its ends are tabs, for the slots of the base and the
+// head. Print it lying on its side. All sizes are in mm, z is up.
+function main(cad) {
+  return [{ shape: cad.makeBox([6.3, -8, 1], [15, 8, 56]), name: "Stem", colour: "#3f8a45" }];
+}

@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import type { OpenedProject, Project } from "@openform/contracts";
 import { example } from "@openform/contracts/example";
 import { LIBRARY, recordOf } from "@openform/library";
+import { ESTIMATE } from "@openform/materials/print";
 import { firstRun, Twin } from "@openform/twin";
 import { describe, expect, test, vi } from "vitest";
 import { changedSince, partsThere, planned, revisionsOf, takingBack } from "./apply";
-import { type Design, readParts, readReply, shownReply } from "./blocks";
+import { type Design, read, readParts, readReply, shownReply } from "./blocks";
 import { asked, BRIEF_EXAMPLE, BRIEFING, BUILD_EXAMPLE, briefed, DESIGN_EXAMPLE, QUESTIONS_EXAMPLE } from "./briefing";
 import { listedToo, type TurnChange, turnChange, undoOf } from "./changes";
 import { changeAt, changeKey, keepChange, MOST_KEPT } from "./kept-changes";
@@ -151,7 +152,7 @@ test("the user's words come back out of what was sent", () => {
 
 // The core's own test reads this file and puts it through its checks.
 test("the example design becomes these records", async () => {
-  const plan = planned(design, "Codex", example, counter());
+  const plan = planned(design, "Codex", { ...example, materials: [] }, counter());
   await expect(`${JSON.stringify(plan.records, null, 2)}\n`).toMatchFileSnapshot(
     "../../../../tests/fixtures/guide/design.json",
   );
@@ -676,8 +677,28 @@ describe("what a turn changed", () => {
   });
 
   test("names what was changed again since", () => {
-    const later = at(after.project, { "part/a": "3", "part/c": "1" });
-    expect(undoOf(change, later).since).toEqual(["part Cover"]);
+    const edit = (f: (p: Project["parts"][number]) => Project["parts"][number]) => {
+      const parts = after.project.parts.map((p) => (p.id === "a" ? f(p) : p));
+      return at({ ...after.project, parts }, { "part/a": "3", "part/c": "1" });
+    };
+    expect(
+      undoOf(
+        change,
+        edit((p) => ({ ...p, count: 2 })),
+      ).since,
+    ).toEqual(["part Cover"]);
+    // openform's own estimate of a print's weight is nobody's change.
+    const weighed = edit((p) => {
+      if (p.mass.from !== "calculated") throw new Error("The example's first part is printed.");
+      const mass = {
+        state: "known" as const,
+        value: 3,
+        evidence: { source: ESTIMATE, date: "2027-01-02", obtained: "calculated" as const, supplied_by: "openform" },
+      };
+      const kept = p.mass.masses.filter((m) => !(m.mass.state === "known" && m.mass.evidence.source === ESTIMATE));
+      return { ...p, mass: { ...p.mass, masses: [...kept, { mass, made_for: "x" }] } } as typeof p;
+    });
+    expect(undoOf(change, weighed).since).toEqual([]);
   });
 });
 
@@ -703,4 +724,24 @@ test("a shape can be a build123d script, and is then kept as Python", () => {
 
 test("a block whose backticks were left off is still read", () => {
   expect(readParts('openform\n{"kind":"build"}\n```')[0]?.block).toEqual({ kind: "build" });
+});
+
+test("prints a part with the filament and infill that the design chooses", () => {
+  const block = read(
+    JSON.stringify({
+      kind: "design",
+      summary: "An arm.",
+      parts: [{ id: "arm", name: "Arm", shape: "x", print: { material: "petg", infill: 0.1 } }],
+      wires: [],
+      requirements: [],
+    }),
+  );
+  if (!("kind" in block) || block.kind !== "design") throw new Error(JSON.stringify(block));
+  const empty = { ...example, parts: [], instances: [], wires: [], joints: [], materials: [], artifacts: [] };
+  const { records } = planned(block, "the agent", empty, counter());
+  expect(records.flatMap((r) => (r.record === "material" ? [r.value.id] : []))).toEqual(["petg"]);
+  expect(records.flatMap((r) => (r.record === "part" ? [r.value.mass] : []))[0]).toMatchObject({
+    material_id: "petg",
+    process: { process: "printed", settings: { walls: 3, infill: 0.1 } },
+  });
 });

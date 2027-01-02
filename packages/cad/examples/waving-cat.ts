@@ -59,6 +59,12 @@ This is an example that came with openform.`,
   },
   finish:
     "Turn the stand to its open back and push the spare wire in, clear of the Uno. Then turn the cat to face you. The back stays open for the USB cable and cells.",
+  // The cat is a shell with little inside, so that it is light on the stand, and the paw
+  // lighter still, because its small servo holds it up.
+  print: {
+    cat: { walls: 2, infill: 0.08, top_layers: 3, bottom_layers: 3 },
+    paw: { walls: 2, infill: 0.08, top_layers: 3, bottom_layers: 3 },
+  },
   chassis: {
     name: "Stand",
     code: `// The stand, hollow and open at the back for the electronics. All sizes are in mm, z is

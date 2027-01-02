@@ -6,9 +6,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { PrintSettings, Project } from "@openform/contracts";
 import { test } from "vitest";
 import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
+import { madeFor } from "../../materials/src/mass.ts";
+import { DEFAULT_PRINT } from "../../materials/src/print.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
 import { everyPart } from "../examples/every-part.ts";
@@ -79,6 +82,8 @@ export type Definition = {
   fit?: Record<string, string>;
   // The words of the last step, where the product is closed up or turned to face you.
   finish?: string;
+  /** How each printed part is printed, by its id, where it differs from the ordinary settings. */
+  print?: Record<string, Partial<PrintSettings>>;
   // Which part a piece or a custom part is fixed to, if not the chassis.
   on?: Record<string, string>;
   places: Record<string, Record<string, Point>>;
@@ -317,7 +322,7 @@ async function write(made: Definition, client: CadClient) {
       { tool: { name: "openform CAD", version: "1" }, sources: [from(`${id}-code`, listed)] },
       contents,
     );
-    return out.geometry;
+    return out;
   };
 
   put("openform.json", { schema_version: 4, id: made.key, name: made.name, created_at: AT, up: [0, 0, 1] });
@@ -356,19 +361,27 @@ async function write(made: Definition, client: CadClient) {
     questions: [],
     by: "openform, for this example",
   });
-  put(
-    "materials/pla.json",
-    JSON.parse(readFileSync(join(ROOT, "crates/core/src/example/desk-arm/materials/pla.json"), "utf8")),
-  );
+  const pla = JSON.parse(readFileSync(join(ROOT, "crates/core/src/example/desk-arm/materials/pla.json"), "utf8"));
+  put("materials/pla.json", pla);
 
   const chassis = made.chassis ? [{ id: "chassis", ...made.chassis }] : [];
   for (const { id, name, code } of [...chassis, ...(made.custom ?? [])]) {
-    const geometry = await shape(id, name, code);
+    const { geometry, view } = await shape(id, name, code);
+    const settings = { ...DEFAULT_PRINT, ...made.print?.[id] };
+    const printed = {
+      from: "calculated" as const,
+      material_id: "pla",
+      process: { process: "printed" as const, settings },
+      geometry,
+    };
+    const { part } = await client.run({ job: "weigh", mesh: view, settings, material: pla, date: DATE });
+    const project = { materials: [pla] } as unknown as Project;
+    const made_for = madeFor(project, { ...printed, masses: [] }, true);
     put(`parts/${id}.json`, {
       id,
       name,
       count: 1,
-      mass: { from: "calculated", material_id: "pla", process: { process: "solid" }, geometry, masses: [] },
+      mass: { ...printed, masses: [{ mass: part, made_for }] },
       pins: [],
       joined_pins: [],
       shared_limits: [],

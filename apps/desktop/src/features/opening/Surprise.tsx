@@ -4,6 +4,7 @@
 import { Button, Dialog, DialogContent, DialogTitle } from "@openform/ui";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ProgressBar } from "@/components/openform/loading";
 import "../../components/openform/box/box.css";
 import { Sounds } from "../../components/openform/box/SoundToggle";
 import { CHOSEN, EXAMPLES, type Example, makeStage, type Stage, SURPRISED } from "../../components/openform/box/stage";
@@ -95,6 +96,11 @@ export default function Surprise({
           <p className="text-muted-foreground">
             {picked ? `${chosen.is} No AI is used.` : "Picking one of the drawings"}
           </p>
+          {making && (
+            <div className="mt-2 w-64">
+              <ProgressBar label="Making the project" />
+            </div>
+          )}
         </div>
         {/* Once it is being made there is nothing left to cancel. */}
         <Button

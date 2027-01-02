@@ -1,6 +1,6 @@
 {
   "title": "Print the parts",
-  "instruction": "Print these before you start: pot and stem, drive gear, post, petal 1, petal 2, petal 3, petal 4. Set them on the table.",
+  "instruction": "Print these before you start: base, stem, head, drive gear, post, petal 1, petal 2, petal 3, petal 4. Set them on the table.",
   "check": "No strings or loose bits are left in their holes.",
   "pieces": [
     "chassis"

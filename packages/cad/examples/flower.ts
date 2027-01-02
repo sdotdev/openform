@@ -127,28 +127,69 @@ The **Guide** under Build shows how to put it together.
 
 This is an example that came with openform.`,
   use: "Put four AA cells in the holder, power the Uno from a USB charger, then press the bloom button.",
+  // The stem and the head are parts of their own, each printed flat, so that nothing tall
+  // stands on the wide base and the head needs no supports.
   chassis: {
-    name: "Pot and stem",
-    code: `// The base, the stem that guides the post, the block of the servo and the head with the
-// lugs that hold the petals' axles. All sizes are in mm, z is up.
+    name: "Base",
+    code: `// The base, with the block of the servo and the socket that the stem is pushed into.
+// All sizes are in mm, z is up.
 function main(cad) {
   const plate = cad.makeBox([-72, -80, 0], [92, 70, 4]);
-  const stem = cad.makeBox([6.3, -8, 4], [15, 8, 52]);
   const block = cad.makeBox([-37, -30, 4], [-7, -10, 25.8]);
-  let head = cad.makeCylinder(37, 4, [0, 0, 52]).cut(cad.makeBox([-3, -4.3, 52], [6.3, 4.3, 56]));
-${lugs}
-  return [
-    { shape: plate.fuse(block), name: "Base", colour: "#a5552f" },
-    { shape: stem.fuse(head), name: "Stem", colour: "#3f8a45" },
-  ];
+  const boss = cad.makeBox([4, -10.5, 4], [17.5, 10.5, 10]);
+  // 0.2 mm wider than the stem on each side.
+  const slot = cad.makeBox([6.1, -8.2, 1], [15.2, 8.2, 10]);
+  return [{ shape: plate.fuse(block).fuse(boss).cut(slot), name: "Base", colour: "#a5552f" }];
 }
 `,
   },
   custom: [
+    {
+      id: "stem",
+      name: "Stem",
+      code: `// The stem that guides the post. Its ends are tabs, for the slots of the base and the
+// head. Print it lying on its side. All sizes are in mm, z is up.
+function main(cad) {
+  return [{ shape: cad.makeBox([6.3, -8, 1], [15, 8, 56]), name: "Stem", colour: "#3f8a45" }];
+}
+`,
+    },
+    {
+      id: "head",
+      name: "Head",
+      code: `// The head, with the lugs that hold the petals' axles and the slot that the top of the
+// stem fits. All sizes are in mm, z is up.
+function main(cad) {
+  let head = cad
+    .makeCylinder(37, 4, [0, 0, 52])
+    .cut(cad.makeBox([-3, -4.3, 52], [6.3, 4.3, 56]))
+    .cut(cad.makeBox([6.1, -8.2, 52], [15.2, 8.2, 56]));
+${lugs}
+  return [{ shape: head, name: "Head", colour: "#3f8a45" }];
+}
+`,
+    },
     { id: "drive-gear", name: "Drive gear", code: drive },
     { id: "post", name: "Post", code: post },
     ...sides.map((side, i) => ({ id: `petal-${i + 1}`, name: `Petal ${i + 1}`, code: petal(side) })),
   ],
+  on: {
+    head: "stem",
+    light: "head",
+    post: "stem",
+    ...Object.fromEntries(sides.map((_, i) => [`petal-${i + 1}`, "head"])),
+  },
+  fit: {
+    stem: "Push the stem upright into the slot of the base until it stops. A drop of glue keeps it there.",
+    head: "Push the head down onto the top of the stem until the two are level.",
+  },
+  print: {
+    // The stem carries the head and guides the post.
+    stem: { walls: 4, infill: 0.4 },
+    "drive-gear": { infill: 0.4 },
+    post: { infill: 0.15 },
+    ...Object.fromEntries(sides.map((_, i) => [`petal-${i + 1}`, { walls: 2, infill: 0.1 }])),
+  },
   pieces: [
     ["board", "arduino-uno-r3", "Uno", [22, -68, 4]],
     ["bloom-servo", "servo-sg90", "Petal servo", [DRIVE[0], -32.5, DRIVE[1]], SHAFT_ALONG_Y],

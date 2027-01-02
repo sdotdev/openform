@@ -6,7 +6,16 @@
     "from": "calculated",
     "material_id": "pla",
     "process": {
-      "process": "solid"
+      "process": "printed",
+      "settings": {
+        "layer_mm": 0.2,
+        "line_mm": 0.45,
+        "walls": 3,
+        "top_layers": 4,
+        "bottom_layers": 4,
+        "infill": 0.2,
+        "supports": false
+      }
     },
     "geometry": {
       "volume": {
@@ -54,7 +63,27 @@
         }
       }
     },
-    "masses": []
+    "masses": [
+      {
+        "mass": {
+          "state": "known",
+          "number": 0.0052869266168798544,
+          "unit": "kg",
+          "range": {
+            "low": 0.004651255088164094,
+            "high": 0.006205980168559686
+          },
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "openform's print estimate",
+            "date": "2026-12-31",
+            "conditions": "Within 10% of PrusaSlicer 2.7.2 with a 0.4 mm nozzle for every shape tested at settings like these. The range also covers the density of PLA. Supports are not included. Printers differ, so weigh it once it is printed."
+          }
+        },
+        "made_for": "9c81a56826ea9436e636b66822ea4a32"
+      }
+    ]
   },
   "pins": [],
   "joined_pins": [],

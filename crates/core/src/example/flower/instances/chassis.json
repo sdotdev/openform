@@ -1,7 +1,7 @@
 {
   "id": "chassis",
   "part_id": "chassis",
-  "name": "Pot and stem",
+  "name": "Base",
   "place": {
     "state": "known",
     "at_mm": [

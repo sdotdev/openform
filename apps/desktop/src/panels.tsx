@@ -2,6 +2,7 @@
 
 import { Status } from "@openform/ui";
 import { type ReactNode, useContext } from "react";
+import { LoadingRows } from "@/components/openform/loading";
 import { Buying } from "./buying/Buying";
 import { useProject } from "./context";
 import { CrewContext } from "./crew";
@@ -34,7 +35,7 @@ const Parts = preloadable(async () => (await import("./cad/PartsPanel")).Parts);
 function PartsPanel() {
   return (
     <Panel id="parts" title="Parts">
-      <Parts fallback={<Empty>Loading the parts…</Empty>} />
+      <Parts fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -45,7 +46,7 @@ const Wiring = preloadable(async () => (await import("./wiring/WiringPanel")).Wi
 function WiringPanel() {
   return (
     <Panel id="wiring" title="Wiring">
-      <Wiring fallback={<Empty>Loading the wiring…</Empty>} />
+      <Wiring fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -56,7 +57,7 @@ const Steps = preloadable(async () => (await import("./features/build-guide/Buil
 function GuidePanel() {
   return (
     <Panel id="guide" title="Assembly">
-      <Steps fallback={<Empty>Loading the steps…</Empty>} />
+      <Steps fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -66,7 +67,7 @@ const Brand = preloadable(async () => (await import("./brand/Brand")).Brand);
 function BrandPanel() {
   return (
     <Panel id="brand" title="Brand">
-      <Brand fallback={<Empty>Loading the branding…</Empty>} />
+      <Brand fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -86,7 +87,7 @@ const TestLab = preloadable(async () => (await import("./results/TestLab")).Test
 function TestsPanel() {
   return (
     <Panel id="tests" title="Tests">
-      <TestLab fallback={<Empty>Loading the results…</Empty>} />
+      <TestLab fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -134,7 +135,7 @@ const Materials = preloadable(async () => (await import("./materials/MaterialsPa
 function MaterialsPanel() {
   return (
     <Panel id="materials" title="Materials">
-      <Materials fallback={<Empty>Loading the materials…</Empty>} />
+      <Materials fallback={<LoadingRows />} />
     </Panel>
   );
 }
@@ -146,7 +147,7 @@ function TeamPanel() {
   const feed = useContext(CrewContext);
   return (
     <Panel id="agents" title="Team">
-      {feed ? <Team feed={feed} fallback={<Empty>Loading the agents…</Empty>} /> : <Tasks />}
+      {feed ? <Team feed={feed} fallback={<LoadingRows />} /> : <Tasks />}
     </Panel>
   );
 }
@@ -158,10 +159,7 @@ const Run = preloadable(async () => (await import("./twin/RunPanel")).Run);
 function ModelPanel() {
   return (
     <Panel id="view3d" title="Model" pad="p-1">
-      <View3d
-        fallback={<Empty>Loading the 3D view…</Empty>}
-        run={(side) => <Run {...side} fallback={<Empty>Loading the simulator…</Empty>} />}
-      />
+      <View3d fallback={<LoadingRows />} run={(side) => <Run {...side} fallback={<LoadingRows />} />} />
     </Panel>
   );
 }

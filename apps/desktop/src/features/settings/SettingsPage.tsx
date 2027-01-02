@@ -1,5 +1,6 @@
 // Settings are a page of their own under the header, as in the reference: the parts
 // in a column on the left, and one part at a time beside it.
+
 import type { About } from "@openform/contracts";
 import { Button, Input, useTheme } from "@openform/ui";
 import { Switch } from "@openform/ui/components/switch";
@@ -19,6 +20,7 @@ import {
 } from "@openform/ui/icons";
 import { isTauri } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { LoadingRows } from "@/components/openform/loading";
 import { RoleSwitches } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
@@ -176,13 +178,13 @@ export function SettingsPage({
         </nav>
         <div className="min-w-0 flex-1 max-sm:w-full">
           <TabsContent value="ai">
-            <Connections ask={ask} onBatch={onBatch} fallback={<p>Loading…</p>} />
+            <Connections ask={ask} onBatch={onBatch} fallback={<LoadingRows />} />
           </TabsContent>
           <TabsContent value="skills">
             <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
               Your skills
             </Title>
-            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<p>Loading…</p>} />
+            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<LoadingRows />} />
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
@@ -254,7 +256,7 @@ export function SettingsPage({
           <TabsContent value="storage">
             {engines.runs && (
               <Storage
-                fallback={<p>Loading…</p>}
+                fallback={<LoadingRows />}
                 onRemoved={() => {
                   setTheme("dark");
                   forget(CHAT_WIDTH);
@@ -271,7 +273,7 @@ export function SettingsPage({
                 ask={ask}
                 project_id={project.id}
                 save={project.save}
-                fallback={<p>Loading…</p>}
+                fallback={<LoadingRows />}
               />
             )}
           </TabsContent>
