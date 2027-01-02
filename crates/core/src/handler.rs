@@ -1249,6 +1249,12 @@ impl Core {
                 let state = self.previews.read(&project_id);
                 Ok(self.preview_of(project_id, state))
             }
+            Command::SharePreview { project_id, on } => {
+                self.look_for_preview(&project_id)?;
+                self.previews.share(&project_id, on);
+                let state = self.previews.read(&project_id);
+                Ok(self.preview_of(project_id, state))
+            }
             Command::PreviewSerial { project_id, tell } => {
                 self.look_for_preview(&project_id)?;
                 Ok(Answer::AppSerial(self.previews.serial(&project_id, &tell)))
@@ -2255,11 +2261,11 @@ impl Core {
         let root = hold(&self.open)
             .get(&project_id)
             .map(|project| project.store.root().to_owned());
-        let available = root.is_some_and(|root| {
-            ["node_modules/vite/package.json", "app/index.html"]
-                .iter()
-                .any(|file| root.join(file).is_file())
-        });
+        let has = |file: &str| root.as_ref().is_some_and(|root| root.join(file).is_file());
+        let vite = has("node_modules/vite/package.json");
+        let plain = has("app/index.html");
+        let available = vite || plain;
+        let share = self.previews.shared(&project_id);
         let (picking, picked) = self.previews.picked(&project_id);
         Answer::Preview(PreviewNow {
             project_id,
@@ -2267,6 +2273,8 @@ impl Core {
             available,
             picking,
             picked,
+            can_share: plain && !vite,
+            share,
         })
     }
 

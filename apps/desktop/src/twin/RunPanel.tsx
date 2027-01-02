@@ -210,7 +210,16 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           {seconds.toFixed(2)}
           {seconds > simulation.seconds + 1e-6 ? " s, live" : ` / ${simulation.seconds} s`}
         </span>
-        <span data-testid="pace" className={behind || state.opening ? "text-xs text-status-warn" : "sr-only"}>
+        {/* Always there and of one width, so that nothing beside it moves. */}
+        <span
+          aria-hidden="true"
+          title={said}
+          className={`w-[5ch] shrink-0 text-right text-xs tabular-nums ${behind ? "text-status-warn" : "text-muted-foreground"}`}
+        >
+          {/* No number where nothing is measured. */}
+          {pace?.running ? `${(behind && pace.real ? pace.real : pace.asked).toFixed(2)}×` : "–"}
+        </span>
+        <span data-testid="pace" className="sr-only">
           {said}
         </span>
         {/* Said aloud only when it changes, not at every number. */}

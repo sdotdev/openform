@@ -5,6 +5,7 @@
 import type { CommandError, PreviewNow, ProjectId } from "@openform/contracts";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openform/ui";
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { encode } from "uqr";
 import { Problem } from "../Problem";
 import { say } from "../said";
 import type { Ask } from "../session";
@@ -30,12 +31,15 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
   const [unknown, setUnknown] = useState(false);
 
   const send = useCallback(
-    async (command: "read_preview" | "start_preview" | "stop_preview" | "pick_in_preview", on = false) => {
+    async (
+      command: "read_preview" | "start_preview" | "stop_preview" | "pick_in_preview" | "share_preview",
+      on = false,
+    ) => {
       if (!projectId) return;
       let error: CommandError;
       try {
         const reply = await ask(
-          command === "pick_in_preview"
+          command === "pick_in_preview" || command === "share_preview"
             ? { command, args: { project_id: projectId, on } }
             : { command, args: { project_id: projectId } },
         );
@@ -121,6 +125,10 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
       setUnknown(false);
       return send("pick_in_preview", on);
     },
+    async share(on: boolean) {
+      setProblem(undefined);
+      await send("share_preview", on);
+    },
     async openWindow() {
       if (!projectId) return false;
       setProblem(undefined);
@@ -152,7 +160,7 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
     const { preview, link } = latest.current;
     const done = async () => {
       if (state === "on") {
-        link.connect({ kind: "simulation" });
+        link.fresh();
         if (await preview.openWindow()) return setOpening(false);
       }
       setOpening(false);
@@ -176,7 +184,7 @@ export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>
 const says = {
   off: "Not running.",
   starting: "Starting…",
-  on: "Running, on this computer only.",
+  on: "Running.",
   stopping: "Stopping…",
 };
 
@@ -198,12 +206,11 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
         Preview
       </Button>
       <Dialog open={shown} onOpenChange={preview.show}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Preview</DialogTitle>
             <DialogDescription>
-              The project's own pages, on this computer only. A project that uses Vite has its code run on your
-              computer.
+              The project's own pages. A project that uses Vite has its code run on your computer.
             </DialogDescription>
           </DialogHeader>
           <p role="status">{says[state.state]}</p>
@@ -226,6 +233,7 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
             </p>
           )}
           {state.state === "on" && <AppLink link={link} />}
+          {state.state === "on" && <Share preview={preview} link={link} url={state.url} />}
           <div className="flex flex-wrap gap-2">
             {state.state === "off" || state.state === "stopping" ? (
               <Button disabled={state.state === "stopping"} onClick={() => void start()}>
@@ -258,6 +266,67 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
   );
 }
 
+/** The pages on another device of the network, and in a browser of this computer. */
+function Share({ preview, link, url }: { preview: Preview; link: ReturnType<typeof useAppLink>; url: string }) {
+  const share = preview.now?.share;
+  const on = () => {
+    // The other device's buttons need a board to press.
+    if (!link.to) link.connect({ kind: "simulation" });
+    void preview.share(true);
+  };
+  return (
+    <section aria-label="Use on another device" className="grid gap-2 border-t pt-2">
+      <h3 className="font-medium">Use on another device</h3>
+      <p className="text-xs text-muted-foreground">
+        On this computer the pages are also at <span className="select-all break-all">{url}</span>
+      </p>
+      {!preview.now?.can_share ? (
+        <p className="text-xs text-muted-foreground">
+          Other devices can use plain app pages only, not a project that uses Vite.
+        </p>
+      ) : share?.share === "on" ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            Scan this on a phone or tablet on the same network. Anyone who has this link can press the app's buttons,
+            also on a real board that is connected. It is not encrypted, so use a network you trust.
+          </p>
+          <QrCode text={share.url} />
+          <p className="select-all break-all text-xs">{share.url}</p>
+          <Button size="sm" variant="outline" className="justify-self-start" onClick={() => void preview.share(false)}>
+            Stop sharing
+          </Button>
+        </>
+      ) : (
+        <>
+          {share?.share === "no_network" && (
+            <p role="alert">This computer is not on a local network. Join one, then try again.</p>
+          )}
+          <Button size="sm" variant="outline" className="justify-self-start" onClick={on}>
+            Show a QR code
+          </Button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function QrCode({ text }: { text: string }) {
+  const { data, size } = encode(text, { border: 2 });
+  const dark = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("");
+  return (
+    // Black on white in both themes, as cameras read it.
+    <svg
+      role="img"
+      aria-label="QR code of the link below"
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      className="size-44 justify-self-center rounded-md bg-white text-black"
+    >
+      <path d={dark} fill="currentColor" />
+    </svg>
+  );
+}
+
 /** Joins the page's serial port to a board, and shows what the two said. */
 function AppLink({ link }: { link: ReturnType<typeof useAppLink> }) {
   const { to, lines, problem, ports, baud } = link;
@@ -265,7 +334,8 @@ function AppLink({ link }: { link: ReturnType<typeof useAppLink> }) {
     <section aria-label="Connect the app to the board" className="grid gap-2 border-t pt-2">
       <h3 className="font-medium">Connect the app to the board</h3>
       <p className="text-xs text-muted-foreground">
-        For a page that uses the browser's Web Serial: openform stands in for it, as text only, in the preview's window.
+        For a page that uses the browser's Web Serial: openform stands in for it, as text only, in the preview's window
+        and on a device you share with.
         {to?.kind === "simulation" && " The simulation does not check the speed."}
       </p>
       <div className="flex flex-wrap gap-2">
