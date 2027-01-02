@@ -18,7 +18,7 @@ import { visible } from "../sessions/visible";
 import type { TwinStore } from "./store";
 
 /** release: sent on letting go, which makes it a button that is held. keys: that work it too, in lower case. */
-export type Control = { label: string; send: string; release?: string; keys?: string[] };
+export type Control = { label: string; send: string; release?: string; keys?: string[]; main?: boolean };
 
 /** The buttons of a project's own page that send text to its board, which is how the examples' apps steer. */
 export function controlsOf(page: string): Control[] {
@@ -31,9 +31,21 @@ export function controlsOf(page: string): Control[] {
         label: (label as string).trim(),
         ...(release && { release }),
         ...(keys && { keys }),
+        ...(/\sdata-main(?![\w-])/.test(tag as string) && { main: true }),
       };
     },
   );
+}
+
+/** Up to this many buttons are all shown. A product can have dozens, and the card is not its app. */
+const FEW = 6;
+
+/** The buttons that are shown at once, and the ones behind "more": those the page marks data-main come first. */
+export function split(controls: Control[]): [Control[], Control[]] {
+  if (controls.length <= FEW) return [controls, []];
+  const marked = controls.filter((c) => c.main).slice(0, FEW);
+  const shown = marked.length ? marked : controls.slice(0, 4);
+  return [shown, controls.filter((c) => !shown.includes(c))];
 }
 
 /** A key pressed while someone writes is theirs. */
@@ -197,6 +209,7 @@ export function AppControls({ store }: { store: TwinStore }) {
   // The run that is chosen, which is the one that starts.
   const { simulation, opening, frame } = useSyncExternalStore(store.subscribe, store.getState);
   const [sent, setSent] = useState<string>();
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -312,6 +325,31 @@ export function AppControls({ store }: { store: TwinStore }) {
   }, []);
 
   if (!ready) return null;
+  const [shown, rest] = split(controls);
+  const button = (c: Control) => (
+    <Button
+      key={c.send}
+      variant={sent === c.send ? "default" : "secondary"}
+      className="flex-1 rounded-full"
+      // A press while the run is opening would be lost.
+      disabled={opening}
+      title={c.keys && `Keys: ${c.keys.join(", ")}`}
+      // A held button is worked by the pointer, or by Space and Enter.
+      {...(c.release === undefined
+        ? { onClick: () => press(c) }
+        : {
+            onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              press(c);
+            },
+            onLostPointerCapture: () => letGo(c),
+            onKeyDown: (e: ReactKeyboardEvent) => !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
+            onKeyUp: () => letGo(c),
+          })}
+    >
+      {c.label}
+    </Button>
+  );
   // The last whole line that the board wrote, which is how a press is seen to have arrived.
   const heard = frame?.serial.text.split("\n").slice(0, -1).pop()?.trim();
   return (
@@ -326,8 +364,9 @@ export function AppControls({ store }: { store: TwinStore }) {
         keepMounted
         className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
       >
-        <div className="flex items-center gap-3 p-2">
-          <div className="grid min-w-66 justify-items-stretch gap-2 text-center">
+        {/* Wraps and scrolls, so that it fits a narrow or a short window. */}
+        <div className="flex max-h-[50dvh] flex-wrap items-center justify-center gap-3 overflow-y-auto p-2">
+          <div className="grid min-w-0 max-w-96 flex-1 basis-66 justify-items-stretch gap-2 text-center">
             <span className="truncate text-xs text-muted-foreground">
               {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
             </span>
@@ -338,33 +377,19 @@ export function AppControls({ store }: { store: TwinStore }) {
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap justify-center gap-1">
-              {controls.map((c) => (
-                <Button
-                  key={c.send}
-                  variant={sent === c.send ? "default" : "secondary"}
-                  className="flex-1 rounded-full"
-                  // A press while the run is opening would be lost.
-                  disabled={opening}
-                  title={c.keys && `Keys: ${c.keys.join(", ")}`}
-                  // A held button is worked by the pointer, or by Space and Enter.
-                  {...(c.release === undefined
-                    ? { onClick: () => press(c) }
-                    : {
-                        onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          press(c);
-                        },
-                        onLostPointerCapture: () => letGo(c),
-                        onKeyDown: (e: ReactKeyboardEvent) =>
-                          !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
-                        onKeyUp: () => letGo(c),
-                      })}
+            <div className="flex flex-wrap justify-center gap-1">{shown.map(button)}</div>
+            {rest.length > 0 && (
+              <Collapsible.Root open={more} onOpenChange={setMore} className="grid gap-1">
+                <Collapsible.Panel className="flex flex-wrap justify-center gap-1">
+                  {rest.map(button)}
+                </Collapsible.Panel>
+                <Collapsible.Trigger
+                  render={<Button variant="ghost" size="sm" className="justify-self-center rounded-full" />}
                 >
-                  {c.label}
-                </Button>
-              ))}
-            </div>
+                  {more ? "Fewer buttons" : `${rest.length} more`}
+                </Collapsible.Trigger>
+              </Collapsible.Root>
+            )}
             {app && (
               <Button
                 variant="ghost"

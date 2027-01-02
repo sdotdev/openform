@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { controlsOf, sticksOf } from "./AppControls";
+import { controlsOf, split, sticksOf } from "./AppControls";
 
 it("reads the buttons that an example's app sends to its board", () => {
   const page = readFileSync(
@@ -28,4 +28,13 @@ it("reads the joysticks of the robot arm's app", () => {
     ["ArrowUp ArrowLeft ArrowDown ArrowRight", "u", "o", "d", "c", "z w"],
   ]);
   expect(controlsOf(page)).toEqual([{ send: "p", label: "Pick up or let go" }]);
+});
+
+it("shows a few buttons of a page with many, the marked ones first", () => {
+  const many = (mark: string) =>
+    controlsOf([..."abcdefgh"].map((c) => `<button data-send="${c}"${c > "f" ? mark : ""}>${c}</button>`).join(""));
+  const sent = (page: string) => split(many(page)).map((part) => part.map((c) => c.send).join(""));
+  expect(sent("")).toEqual(["abcd", "efgh"]);
+  expect(sent(" data-main")).toEqual(["gh", "abcdef"]);
+  expect(split(many("").slice(0, 6))[1]).toEqual([]);
 });
