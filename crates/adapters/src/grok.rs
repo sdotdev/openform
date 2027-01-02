@@ -37,6 +37,7 @@ pub const HABITS: Habits = Habits {
     own_notices: Some("_x.ai/"),
     title_ends_at: Some(" \u{2014} hook '"),
     session: None,
+    own_mode: false,
     wakes: true,
     sends_named_files: true,
     too_new: None,
