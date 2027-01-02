@@ -1148,17 +1148,20 @@ fn a_file_that_takes_a_folder_s_place_clashes_with_all_in_it() {
     put(&two.folder, "place", "a file\n");
     bench.finish(&one);
     let conflicts = bench.clash(&two);
-    assert_eq!(conflicts.len(), 1);
-    bench
-        .crew
-        .resolve(
-            &mut bench.project,
-            &conflicts[0].id,
-            Answer::Attempt,
-            &ChangedBy::User,
-            at(3),
-        )
-        .unwrap();
+    // Each file that would go is asked about.
+    assert_eq!(conflicts.len(), 2);
+    for conflict in &conflicts {
+        bench
+            .crew
+            .resolve(
+                &mut bench.project,
+                &conflict.id,
+                Answer::Attempt,
+                &ChangedBy::User,
+                at(3),
+            )
+            .unwrap();
+    }
     assert_eq!(bench.merge(&two.attempt.id), Outcome::Merged);
     assert_eq!(bench.read("place"), "a file\n");
 }
