@@ -528,6 +528,17 @@ test("an agent started ahead of the first request gets that request, and no seco
   expect(sent).toEqual(["start_session", "prompt A macropad"]);
 });
 
+test("letters typed before the first chat is told of stay in the box", async () => {
+  const { store, tell, draft } = await talk();
+  store.type("f");
+  store.warm("codex");
+  // Told before the command that started it is answered.
+  const told = tell("s1", "session.ready", { provider: "codex", resumed: false });
+  store.type(`${draft()}ake`);
+  await Promise.all([told, store.warmed()]);
+  expect(draft()).toBe("fake");
+});
+
 test("a new chat uses an empty one of the same program", async () => {
   const { store, sent } = await talk();
   await store.newChat("codex");

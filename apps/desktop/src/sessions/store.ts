@@ -973,6 +973,11 @@ export class SessionStore {
   }
 
   #set(change: Partial<SessionsState>) {
+    // The first chat can be told of while its first words are still being typed. The box turns to
+    // that chat then, so the words go along.
+    const { loaded, sessions, unsent } = this.#state;
+    const first = loaded && !sessions.length ? change.sessions?.at(-1)?.id : undefined;
+    if (first && unsent) change = { ...change, unsent: undefined, drafts: { ...this.#state.drafts, [first]: unsent } };
     this.#state = { ...this.#state, ...change };
     if ("drafts" in change || "unsent" in change) {
       const { drafts, unsent } = this.#state;
