@@ -127,7 +127,7 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
     },
     async share(on: boolean) {
       setProblem(undefined);
-      await send("share_preview", on);
+      return send("share_preview", on);
     },
     async openWindow() {
       if (!projectId) return false;
@@ -144,41 +144,78 @@ export function usePreview(projectId: ProjectId | undefined, ask: Ask, showChat:
 }
 
 /** Opens the project's own app on the simulated board. Undefined when it has none. */
-export const OpenApp = createContext<{ open: () => void; opening: boolean } | undefined>(undefined);
+export const OpenApp = createContext<
+  | {
+      open: () => void;
+      opening: boolean;
+      /** Undefined where the pages cannot be shared with another device. */
+      share?: { url: string | undefined; on: () => void; show: () => void; starting: boolean } | undefined;
+    }
+  | undefined
+>(undefined);
 
 export function useOpenApp(preview: Preview, link: ReturnType<typeof useAppLink>) {
-  const [wanted, setWanted] = useState(false);
-  // From the press until the window is there, or it is said why it is not.
-  const [opening, setOpening] = useState(false);
+  const [wanted, setWanted] = useState<"window" | "share">();
+  // From the press until it is there, or it is said why it is not.
+  const [busy, setBusy] = useState<"window" | "share">();
   const state = preview.now?.state.state;
   const latest = useRef({ preview, link });
   latest.current = { preview, link };
+  // Asked to share, and the server has yet to say whether it does.
+  const [asked, setAsked] = useState(false);
+  const shared = preview.now?.share?.share;
   useEffect(() => {
     // A preview that failed ends the wish.
     if (!wanted || state === "starting") return;
-    setWanted(false);
+    setWanted(undefined);
     const { preview, link } = latest.current;
     const done = async () => {
-      if (state === "on") {
+      let ok = false;
+      if (state === "on" && wanted === "window") {
         link.fresh();
-        if (await preview.openWindow()) return setOpening(false);
-      }
-      setOpening(false);
+        ok = await preview.openWindow();
+        setBusy(undefined);
+      } else if (state === "on") {
+        // The other device's buttons need a board to press.
+        if (!link.to) link.connect({ kind: "simulation" });
+        ok = (await preview.share(true)) !== undefined;
+        if (ok) setAsked(true);
+        else setBusy(undefined);
+      } else setBusy(undefined);
       // The preview's dialog is where the reason is written.
-      preview.explain();
+      if (!ok) preview.explain();
     };
     void done();
   }, [wanted, state]);
+  useEffect(() => {
+    if (!asked || (!shared && state === "on")) return;
+    setAsked(false);
+    setBusy(undefined);
+    if (shared !== "on") latest.current.preview.explain();
+  }, [asked, shared, state]);
   const available = preview.now?.available === true;
+  const canShare = preview.now?.can_share === true;
+  const url = preview.now?.share?.share === "on" ? preview.now.share.url : undefined;
   return useMemo(() => {
     if (!available) return undefined;
-    const open = async () => {
-      setOpening(true);
+    const go = async (what: "window" | "share") => {
+      setBusy(what);
       if (latest.current.preview.now?.state.state !== "on") await latest.current.preview.start();
-      setWanted(true);
+      setWanted(what);
     };
-    return { open: () => void open(), opening };
-  }, [available, opening]);
+    return {
+      open: () => void go("window"),
+      opening: busy === "window",
+      share: canShare
+        ? {
+            url,
+            on: () => void go("share"),
+            show: () => latest.current.preview.show(true),
+            starting: busy === "share",
+          }
+        : undefined,
+    };
+  }, [available, busy, canShare, url]);
 }
 
 const says = {
@@ -206,59 +243,66 @@ export function PreviewButton({ preview, link }: { preview: Preview; link: Retur
         Preview
       </Button>
       <Dialog open={shown} onOpenChange={preview.show}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogContent
+          className={`max-h-[90dvh] overflow-y-auto ${state.state === "on" ? "sm:max-w-2xl" : "sm:max-w-md"}`}
+        >
           <DialogHeader>
             <DialogTitle>Preview</DialogTitle>
             <DialogDescription>
-              The project's own pages. A project that uses Vite has its code run on your computer.
+              The project's own pages.{now.can_share ? "" : " With Vite, their code runs on your computer."}
             </DialogDescription>
           </DialogHeader>
-          <p role="status">{says[state.state]}</p>
-          {state.state === "off" && state.why && <p className="break-words">{visible(state.why)}</p>}
-          {state.state === "off" && state.project_said && (
-            <figure>
-              <figcaption className="text-muted-foreground">The project's own code said:</figcaption>
-              <blockquote className="rounded-md bg-muted p-2 font-mono text-xs break-all">
-                {visible(state.project_said)}
-              </blockquote>
-            </figure>
-          )}
-          <Problem error={problem} />
-          {state.state === "on" && now.picking && (
-            <p>Click what you want to change in the preview's window. Escape there cancels.</p>
-          )}
-          {state.state === "on" && unknown && (
-            <p role="alert">
-              openform cannot tell which file that comes from. It can for elements that the project's React code draws.
-            </p>
-          )}
-          {state.state === "on" && <AppLink link={link} />}
-          {state.state === "on" && <Share preview={preview} link={link} url={state.url} />}
-          <div className="flex flex-wrap gap-2">
-            {state.state === "off" || state.state === "stopping" ? (
-              <Button disabled={state.state === "stopping"} onClick={() => void start()}>
-                Start the preview
-              </Button>
-            ) : (
-              <>
-                {state.state === "on" &&
-                  (now.picking ? (
-                    <Button variant="outline" onClick={() => void preview.pick(false)}>
-                      Cancel pointing
-                    </Button>
-                  ) : (
-                    <Button onClick={() => void point()}>Point at what to change</Button>
-                  ))}
-                {state.state === "on" && (
-                  <Button variant="outline" onClick={() => void preview.openWindow()}>
-                    Open its window
+          <div className={state.state === "on" ? "grid items-start gap-4 sm:grid-cols-2" : "grid gap-4"}>
+            <div className="grid min-w-0 gap-3">
+              <p role="status">{says[state.state]}</p>
+              {state.state === "off" && state.why && <p className="break-words">{visible(state.why)}</p>}
+              {state.state === "off" && state.project_said && (
+                <figure>
+                  <figcaption className="text-muted-foreground">The project's own code said:</figcaption>
+                  <blockquote className="rounded-md bg-muted p-2 font-mono text-xs break-all">
+                    {visible(state.project_said)}
+                  </blockquote>
+                </figure>
+              )}
+              <Problem error={problem} />
+              {state.state === "on" && now.picking && (
+                <p>Click what you want to change in the preview's window. Escape there cancels.</p>
+              )}
+              {state.state === "on" && unknown && (
+                <p role="alert">
+                  openform cannot tell which file that comes from. It can for elements that the project's React code
+                  draws.
+                </p>
+              )}
+              {state.state === "on" && <AppLink link={link} />}
+              <div className="flex flex-wrap gap-2">
+                {state.state === "off" || state.state === "stopping" ? (
+                  <Button disabled={state.state === "stopping"} onClick={() => void start()}>
+                    Start the preview
                   </Button>
+                ) : (
+                  <>
+                    {state.state === "on" &&
+                      (now.picking ? (
+                        <Button variant="outline" onClick={() => void preview.pick(false)}>
+                          Cancel pointing
+                        </Button>
+                      ) : (
+                        <Button onClick={() => void point()}>Point at what to change</Button>
+                      ))}
+                    {state.state === "on" && (
+                      <Button variant="outline" onClick={() => void preview.openWindow()}>
+                        Open its window
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={() => void preview.stop()}>
+                      Stop the preview
+                    </Button>
+                  </>
                 )}
-                <Button variant="outline" onClick={() => void preview.stop()}>
-                  Stop the preview
-                </Button>
-              </>
-            )}
+              </div>
+            </div>
+            {state.state === "on" && <Share preview={preview} link={link} url={state.url} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -275,23 +319,20 @@ function Share({ preview, link, url }: { preview: Preview; link: ReturnType<type
     void preview.share(true);
   };
   return (
-    <section aria-label="Use on another device" className="grid gap-2 border-t pt-2">
+    <section aria-label="Use on another device" className="grid min-w-0 gap-2 rounded-2xl bg-muted/50 p-3">
       <h3 className="font-medium">Use on another device</h3>
-      <p className="text-xs text-muted-foreground">
-        On this computer the pages are also at <span className="select-all break-all">{url}</span>
-      </p>
       {!preview.now?.can_share ? (
         <p className="text-xs text-muted-foreground">
           Other devices can use plain app pages only, not a project that uses Vite.
         </p>
       ) : share?.share === "on" ? (
         <>
+          <QrCode text={share.url} className="size-44 justify-self-center" />
+          <p className="select-all break-all text-center text-xs">{share.url}</p>
           <p className="text-xs text-muted-foreground">
-            Scan this on a phone or tablet on the same network. Anyone who has this link can press the app's buttons,
-            also on a real board that is connected. It is not encrypted, so use a network you trust.
+            Anyone with this link can press the app's buttons, also on a real board. It is not encrypted, so use a
+            network you trust.
           </p>
-          <QrCode text={share.url} />
-          <p className="select-all break-all text-xs">{share.url}</p>
           <Button size="sm" variant="outline" className="justify-self-start" onClick={() => void preview.share(false)}>
             Stop sharing
           </Button>
@@ -306,11 +347,14 @@ function Share({ preview, link, url }: { preview: Preview; link: ReturnType<type
           </Button>
         </>
       )}
+      <p className="text-xs text-muted-foreground">
+        This computer: <span className="select-all break-all">{url}</span>
+      </p>
     </section>
   );
 }
 
-function QrCode({ text }: { text: string }) {
+export function QrCode({ text, className }: { text: string; className: string }) {
   const { data, size } = encode(text, { border: 2 });
   const dark = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("");
   return (
@@ -320,7 +364,7 @@ function QrCode({ text }: { text: string }) {
       aria-label="QR code of the link below"
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
-      className="size-44 justify-self-center rounded-md bg-white text-black"
+      className={`rounded-md bg-white text-black ${className}`}
     >
       <path d={dark} fill="currentColor" />
     </svg>
@@ -334,8 +378,7 @@ function AppLink({ link }: { link: ReturnType<typeof useAppLink> }) {
     <section aria-label="Connect the app to the board" className="grid gap-2 border-t pt-2">
       <h3 className="font-medium">Connect the app to the board</h3>
       <p className="text-xs text-muted-foreground">
-        For a page that uses the browser's Web Serial: openform stands in for it, as text only, in the preview's window
-        and on a device you share with.
+        For pages that use Web Serial. Text only.
         {to?.kind === "simulation" && " The simulation does not check the speed."}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -374,7 +417,7 @@ function AppLink({ link }: { link: ReturnType<typeof useAppLink> }) {
       {(to || lines.length > 0) && (
         <section
           aria-label="What was said"
-          className="max-h-40 overflow-auto rounded-md bg-muted p-2"
+          className="max-h-24 overflow-auto rounded-md bg-muted p-2"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: text that scrolls must be reachable by keyboard.
           tabIndex={0}
         >

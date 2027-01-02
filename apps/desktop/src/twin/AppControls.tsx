@@ -12,7 +12,7 @@ import {
 } from "react";
 import { AsciiSpinner } from "@/components/affectui/ascii";
 import { useProject } from "../context";
-import { OpenApp } from "../preview/Preview";
+import { OpenApp, QrCode } from "../preview/Preview";
 import { visible } from "../sessions/visible";
 import type { TwinStore } from "./store";
 
@@ -308,60 +308,85 @@ export function AppControls({ store }: { store: TwinStore }) {
     <div
       role="toolbar"
       aria-label="The product's app"
-      className="absolute bottom-full left-1/2 mb-2 grid w-max min-w-72 max-w-full -translate-x-1/2 gap-2 rounded-2xl bg-card p-3 shadow-lg [body:has([data-prints])_&]:hidden"
+      className="absolute bottom-full left-1/2 mb-2 flex w-max max-w-full -translate-x-1/2 items-center gap-3 rounded-2xl bg-card p-3 shadow-lg [body:has([data-prints])_&]:hidden"
     >
-      <div className="flex items-center gap-2">
-        <AppWindowIcon aria-hidden className="size-4 text-primary" />
-        <span className="font-medium">{visible(opened.project.manifest.name)} app</span>
-        <span className="ml-auto max-w-40 truncate text-xs text-muted-foreground">
-          {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
-        </span>
-      </div>
-      {sticks.length > 0 && (
-        <div className="flex justify-center gap-8">
-          {sticks.map((stick) => (
-            <Joystick key={stick.name} stick={stick} send={steer} tilt={(at) => tilt(stick.name, at)} />
+      <div className="grid min-w-66 gap-2">
+        <div className="flex items-center gap-2">
+          <AppWindowIcon aria-hidden className="size-4 text-primary" />
+          <span className="font-medium">{visible(opened.project.manifest.name)} app</span>
+          <span className="ml-auto max-w-40 truncate text-xs text-muted-foreground">
+            {heard ? `Board: ${visible(heard)}` : "Controls the simulation"}
+          </span>
+        </div>
+        {sticks.length > 0 && (
+          <div className="flex justify-center gap-8">
+            {sticks.map((stick) => (
+              <Joystick key={stick.name} stick={stick} send={steer} tilt={(at) => tilt(stick.name, at)} />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap justify-center gap-1">
+          {controls.map((c) => (
+            <Button
+              key={c.send}
+              variant={sent === c.send ? "default" : "secondary"}
+              className="flex-1 rounded-full"
+              // A press while the run is opening would be lost.
+              disabled={opening}
+              title={c.keys && `Keys: ${c.keys.join(", ")}`}
+              // A held button is worked by the pointer, or by Space and Enter.
+              {...(c.release === undefined
+                ? { onClick: () => press(c) }
+                : {
+                    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      press(c);
+                    },
+                    onLostPointerCapture: () => letGo(c),
+                    onKeyDown: (e: ReactKeyboardEvent) => !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
+                    onKeyUp: () => letGo(c),
+                  })}
+            >
+              {c.label}
+            </Button>
           ))}
         </div>
-      )}
-      <div className="flex flex-wrap justify-center gap-1">
-        {controls.map((c) => (
+        {app && (
           <Button
-            key={c.send}
-            variant={sent === c.send ? "default" : "secondary"}
-            className="flex-1 rounded-full"
-            // A press while the run is opening would be lost.
-            disabled={opening}
-            title={c.keys && `Keys: ${c.keys.join(", ")}`}
-            // A held button is worked by the pointer, or by Space and Enter.
-            {...(c.release === undefined
-              ? { onClick: () => press(c) }
-              : {
-                  onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    press(c);
-                  },
-                  onLostPointerCapture: () => letGo(c),
-                  onKeyDown: (e: ReactKeyboardEvent) => !e.repeat && (e.key === " " || e.key === "Enter") && press(c),
-                  onKeyUp: () => letGo(c),
-                })}
+            variant="ghost"
+            size="sm"
+            className="justify-self-center rounded-full"
+            disabled={app.opening}
+            onClick={app.open}
           >
-            {c.label}
+            {app.opening && <AsciiSpinner />}
+            {app.opening ? "Opening the app…" : "Open the full app in a window"}
+          </Button>
+        )}
+      </div>
+      {app?.share &&
+        (app.share.url ? (
+          <button
+            type="button"
+            aria-label="Use on your phone: show the link"
+            title="Scan to use on your phone. Press for the link and to stop sharing."
+            className="shrink-0 rounded-md"
+            onClick={app.share.show}
+          >
+            <QrCode text={app.share.url} className="size-28" />
+          </button>
+        ) : (
+          <Button
+            variant="secondary"
+            className="size-28 shrink-0 flex-col whitespace-normal rounded-xl text-center text-xs"
+            title="Share the app on your network, for your phone or tablet"
+            disabled={app.share.starting}
+            onClick={app.share.on}
+          >
+            {app.share.starting && <AsciiSpinner />}
+            Show QR for your phone
           </Button>
         ))}
-      </div>
-      {app && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-self-center rounded-full"
-          disabled={app.opening}
-          onClick={app.open}
-        >
-          {app.opening && <AsciiSpinner />}
-          {app.opening ? "Opening the app…" : "Open the full app in a window"}
-        </Button>
-      )}
     </div>
   );
 }
