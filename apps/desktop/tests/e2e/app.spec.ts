@@ -118,6 +118,8 @@ test("the palette moves focus to the panel it shows, and hands it back when dism
   await command(page, "Show Materials");
   await expect(page.locator("#panel-materials")).toBeFocused();
 
+  // The last menu is still closing for a moment, and holds the rest of the page until it has.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const commands = page.getByRole("button", { name: /Search or do anything/ });
   await commands.focus();
   await page.keyboard.press("Enter");
