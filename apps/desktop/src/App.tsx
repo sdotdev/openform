@@ -292,7 +292,7 @@ export function App({
         {/* What is under the settings stays as it was, and takes no presses. */}
         <main className="relative min-h-0 flex-1 overflow-auto" inert={settings !== undefined}>
           <OpenConnections value={openSettings}>
-            <Suspense fallback={<p className="p-4 text-muted-foreground">Loading the project…</p>}>
+            <Suspense fallback={<Opening label="Loading the project…" />}>
               {/* One that is not on screen shows only its tab, and what works in it goes on. */}
               {open.map((one) => (
                 <Project

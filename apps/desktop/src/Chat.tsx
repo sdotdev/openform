@@ -2,7 +2,7 @@
 // there is none to talk to. It never answers by itself.
 
 import { useContext } from "react";
-import { LoadingRows } from "@/components/openform/loading";
+import { ChatSkeleton } from "@/components/openform/skeletons";
 import { useProject } from "./context";
 import { preloadable } from "./preloadable";
 import { SessionsContext } from "./sessions/context";
@@ -36,5 +36,5 @@ export function Chat() {
   const agents = useContext(SessionsContext);
   if (!agents) return <NoAgents />;
   // It draws its own section, so that focus moved to it can go on to Deny.
-  return <Talk fallback={<LoadingRows />} />;
+  return <Talk fallback={<ChatSkeleton />} />;
 }

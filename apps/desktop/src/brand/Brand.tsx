@@ -30,6 +30,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@openform/ui/components/tabs";
 import { type FormEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
+import { BrandSkeleton } from "@/components/openform/skeletons";
 import { useMeshes } from "../cad/use-meshes";
 import { useProject } from "../context";
 import { useKept } from "../kept";
@@ -146,7 +147,7 @@ export function Brand() {
     return (
       alert || (
         <Later>
-          <p className="text-muted-foreground">Loading the branding…</p>
+          <BrandSkeleton />
         </Later>
       )
     );

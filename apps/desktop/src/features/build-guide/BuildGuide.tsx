@@ -25,6 +25,7 @@ import {
 import { cn } from "@openform/ui/lib/utils";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import EmptyState from "@/components/kokonutui/empty-state";
+import { GuideSkeleton } from "@/components/openform/skeletons";
 import { PartPicture } from "../../cad/PartPicture";
 import { useProject } from "../../context";
 import { Later } from "../../preloadable";
@@ -149,7 +150,7 @@ function Screen({
     return (
       failed || (
         <Later>
-          <p className="text-muted-foreground">Loading the steps…</p>
+          <GuideSkeleton />
         </Later>
       )
     );

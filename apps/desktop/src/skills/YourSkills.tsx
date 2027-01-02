@@ -4,7 +4,7 @@
 import type { Command, CommandError, SkillReview, Skills } from "@openform/contracts";
 import { Button } from "@openform/ui";
 import { useCallback, useEffect, useState } from "react";
-import { LoadingRows } from "@/components/openform/loading";
+import { SettingsRowsSkeleton } from "@/components/openform/skeletons";
 import { Problem } from "../Problem";
 import type { Ask } from "../session";
 import { visible } from "../sessions/visible";
@@ -96,7 +96,7 @@ export default function YourSkills({
 
   return (
     <section aria-label="Your skills" className="grid gap-4">
-      {!skills && !problem && <LoadingRows />}
+      {!skills && !problem && <SettingsRowsSkeleton rows={3} />}
       {skills && skills.kept.length > 0 && (
         <ul className="divide-y divide-border rounded-2xl bg-card px-5" aria-label="Kept skills">
           {skills.kept.map((one) => (

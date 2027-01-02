@@ -20,7 +20,12 @@ import {
 } from "@openform/ui/icons";
 import { isTauri } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LoadingRows } from "@/components/openform/loading";
+import {
+  ConnectionsSkeleton,
+  InGitSkeleton,
+  SettingsRowsSkeleton,
+  StorageSkeleton,
+} from "@/components/openform/skeletons";
 import { RoleSwitches } from "../../components/openform/Roles";
 import type { OnBatch } from "../../crew";
 import { link as engines } from "../../engines/manager";
@@ -178,13 +183,13 @@ export function SettingsPage({
         </nav>
         <div className="min-w-0 flex-1 max-sm:w-full">
           <TabsContent value="ai">
-            <Connections ask={ask} onBatch={onBatch} fallback={<LoadingRows />} />
+            <Connections ask={ask} onBatch={onBatch} fallback={<ConnectionsSkeleton />} />
           </TabsContent>
           <TabsContent value="skills">
             <Title note="Folders with a SKILL.md that say how you want a kind of work done. Every AI that you connected gets them from openform, in the projects where they are on.">
               Your skills
             </Title>
-            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<LoadingRows />} />
+            <YourSkills ask={ask} project={project?.id} pickFolder={pickFolder} fallback={<SettingsRowsSkeleton />} />
           </TabsContent>
           <TabsContent value="appearance">
             <Title note="How openform looks on this computer.">Appearance</Title>
@@ -256,7 +261,7 @@ export function SettingsPage({
           <TabsContent value="storage">
             {engines.runs && (
               <Storage
-                fallback={<LoadingRows />}
+                fallback={<InGitSkeleton />}
                 onRemoved={() => {
                   setTheme("dark");
                   forget(CHAT_WIDTH);
@@ -273,7 +278,7 @@ export function SettingsPage({
                 ask={ask}
                 project_id={project.id}
                 save={project.save}
-                fallback={<LoadingRows />}
+                fallback={<StorageSkeleton />}
               />
             )}
           </TabsContent>
