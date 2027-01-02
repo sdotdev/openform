@@ -73,9 +73,18 @@ impl App {
     }
 }
 
-/// Where to get a program, by the name the page uses for it.
+/// Where to get a program, by the name the page uses for it: one that takes a file,
+/// or an AI program by its short name.
 pub fn page_of(id: &str) -> Option<&'static str> {
-    APPS.into_iter().find(|app| app.id() == id).map(App::page)
+    let app = APPS.into_iter().find(|app| app.id() == id);
+    app.map(App::page).or(match id {
+        "claude" => Some("https://code.claude.com/docs/en/setup"),
+        "codex" => Some("https://developers.openai.com/codex/cli"),
+        "opencode" => Some("https://opencode.ai/download"),
+        "gemini" => Some("https://antigravity.google/docs/cli"),
+        "grok" => Some("https://x.ai/cli"),
+        _ => None,
+    })
 }
 
 /// The programs that are on this computer, by the names the page uses, and where

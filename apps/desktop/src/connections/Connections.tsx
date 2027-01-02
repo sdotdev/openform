@@ -14,7 +14,7 @@ import { ApprovalCard } from "../sessions/ApprovalCard";
 import { visible } from "../sessions/visible";
 import { Limits, limits } from "../usage/Usage";
 import { AddAgent } from "./AddAgent";
-import { Get, useFollowEngines } from "./Get";
+import { DownloadHere, Get, toDownload, useFollowEngines } from "./Get";
 import { Logo } from "./Logo";
 import { type ConnectionsStore, useConnections } from "./store";
 import { accounts, keyless, next, states, stateWords, testCost, unpaid, when, works } from "./words";
@@ -174,9 +174,11 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
   const check_ = () => void run({ command: "check_connection", args: { provider, ask_ai: false } });
   const signIn = () => void run({ command: "sign_in", args: { provider } });
   const setUp = () => setOpened(true);
+  /** Only its maker has it, so the row offers that page and says no more. */
+  const fetched = toDownload(of) && !of.gets.length;
   /** The one next step, on the row itself. */
   const step: [string, () => void] | undefined =
-    !supported || busy
+    !supported || busy || fetched
       ? undefined
       : !choice.on
         ? ["Turn on", () => choose({ on: true })]
@@ -197,15 +199,17 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
                 : ["Connect", check_];
   const line = of.busy
     ? works[of.busy]
-    : of.gets.length && choice.on
+    : of.gets.length && (choice.on || of.state === "not_installed")
       ? "Needs a download first"
-      : of.says
-        ? visible(of.says)
-        : check
-          ? accounts[check.account]
-          : unchosen
-            ? "Choose how it is paid for."
-            : "";
+      : fetched
+        ? ""
+        : of.says
+          ? visible(of.says)
+          : check
+            ? accounts[check.account]
+            : unchosen
+              ? "Choose how it is paid for."
+              : "";
   const button = (words: string, act: () => void, disabled = false) => (
     <Button variant="outline" size="sm" disabled={disabled} aria-label={`${words}: ${of.title}`} onClick={act}>
       {words}
@@ -338,6 +342,7 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
               {/* A kept key can always be removed, also when the program is off or gone. */}
               {of.key_since && <p>openform keeps a key for it, since {when(of.key_since)}.</p>}
               <div className="flex flex-wrap gap-2 empty:hidden">
+                {fetched && button("Look again", () => void store.read())}
                 {of.key_since &&
                   button("Remove the key", () => void run({ command: "forget_key", args: { provider } }), sending)}
                 {installed && choice.on && !busy && !unpaid(of) && !keyless(of) && (
@@ -371,6 +376,11 @@ function Card({ of, store }: { of: ConnectionSetup; store: ConnectionsStore }) {
           </details>
         </div>
       </details>
+      {fetched && (
+        <span className="absolute top-6 right-0 text-right">
+          <DownloadHere of={of} />
+        </span>
+      )}
       {step && (
         <Button
           size="sm"
