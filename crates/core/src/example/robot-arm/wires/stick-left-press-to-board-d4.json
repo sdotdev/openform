@@ -8,5 +8,17 @@
     "instance_id": "board",
     "pin_id": "d4"
   },
-  "colour": "white"
+  "colour": "white",
+  "via": [
+    [
+      -12.9,
+      -133,
+      13
+    ],
+    [
+      84.6,
+      -25.5,
+      13
+    ]
+  ]
 }

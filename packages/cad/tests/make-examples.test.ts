@@ -28,7 +28,7 @@ import { routeWires } from "./wire-routes.ts";
 type Point = [number, number, number];
 type Turn = [number, number, number, number];
 export type Definition = {
-  // False where the wires' ties are final as written, and no points are added to lead them round parts.
+  // False where the wires are tied by hand: points are then added only next to their pins.
   routed?: false;
   key: string;
   name: string;
@@ -84,6 +84,12 @@ export type Definition = {
   use?: string;
   // How a piece goes in, where the ready-made words are not enough: how it is held and reached.
   fit?: Record<string, string>;
+  // The words of the step that loads the sketch, where the ready-made ones are not enough.
+  upload?: string;
+  // Things a person needs for a piece's step, such as its screws.
+  needs?: Record<string, string[]>;
+  // A step done just before a piece goes in, such as loading a board's program.
+  before?: Record<string, { slug: string; title: string; instruction: string; action: object }>;
   // The words of the last step, where the product is closed up or turned to face you.
   finish?: string;
   /** How each printed part is printed, by its id, where it differs from the ordinary settings. */
@@ -155,7 +161,11 @@ function guide(made: Definition) {
     made.turns?.find((t) => t.child === id)?.motor ?? made.wheels?.find((w) => w.wheel === id)?.motor;
   const under = (id: string) => motor(id) ?? made.on?.[id] ?? "chassis";
   const names = new Map([["chassis", chassis], ...items.map((i) => [i.id, i.name] as const)]);
-  const lower = (name: string) => name.toLowerCase().replace(/\buno\b/, "Uno");
+  const lower = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/\buno\b/, "Uno")
+      .replace("xiao esp32-s3 sense", "XIAO ESP32-S3 Sense");
   const called = (id: string) => lower(names.get(id) as string);
   const entries = new Map(items.map((i) => [i.id, i.entry]));
   // What a jumper's plug goes onto needs no solder: the Uno, a servo's plug and a module's pins.
@@ -260,14 +270,21 @@ function guide(made: Definition) {
     const own = made.fit?.[item.id] ?? made.last?.[item.id] ?? together?.says;
     const join = wires.some((w) => ends(w).some(plugs)) ? " Push in the plugs shown." : "";
     const said = own ?? body.instruction;
+    const first = made.before?.[item.id];
+    if (first) {
+      const { slug, ...rest } = first;
+      step(slug, rest);
+    }
     step(item.id, {
       ...body,
+      ...(made.needs?.[item.id] && { tools: made.needs[item.id] }),
       instruction: said.length + join.length <= 240 ? said + join : said,
       pieces: taken.map((i) => i.id),
       wires: wires.map(wireId),
     });
   }
-  step("sketch", { ...recipe("sketch"), action: { do: "plug", into: "board" } });
+  const sketch = recipe("sketch");
+  step("sketch", { ...sketch, instruction: made.upload ?? sketch.instruction, action: { do: "plug", into: "board" } });
   step("use", recipe("test", { use: made.use ?? "" }));
   const finish = recipe("finish", { part: made.name.toLowerCase() });
   step("finish", { ...finish, instruction: made.finish ?? finish.instruction, pieces: [], computer: [] });
@@ -435,7 +452,7 @@ async function write(made: Definition, client: CadClient) {
       parts.set(entry, part);
       const record = recordOf(found, part, count > 1 ? found.name : name, count);
       for (const pin of record.pins) {
-        const at_mm = made.places[part]?.[pin.id];
+        const at_mm = (made.places[id] ?? made.places[part])?.[pin.id];
         if (at_mm)
           pin.place = {
             state: "known",
@@ -498,7 +515,7 @@ async function write(made: Definition, client: CadClient) {
       ...(viaOn && { via_on: viaOn }),
     });
   }
-  if (made.routed !== false && made.wires.length) routeWires(folder);
+  if (made.wires.length) routeWires(folder, made.routed === false);
 
   if (!made.sketch || !made.run) return index();
   for (const step of guide(made)) put(`steps/${step.id}.json`, step.body);

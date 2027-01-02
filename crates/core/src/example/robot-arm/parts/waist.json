@@ -48,8 +48,18 @@
         "reason": "What a ground pin can take is not given."
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the part."
+        "state": "known",
+        "at_mm": [
+          -21.2,
+          -2,
+          4
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -86,8 +96,18 @@
         }
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the part."
+        "state": "known",
+        "at_mm": [
+          -21.2,
+          0,
+          4
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     },
     {
@@ -115,8 +135,18 @@
         "reason": "The maker's document does not give it."
       },
       "place": {
-        "state": "unknown",
-        "reason": "It is in a plug at the end of a loose lead, so it has no place on the part."
+        "state": "known",
+        "at_mm": [
+          -21.2,
+          2,
+          4
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
       }
     }
   ],

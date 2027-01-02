@@ -7,11 +7,14 @@ import {
   brandProblem,
   insertSvg,
   insideFor,
+  inUse,
   labelSvg,
   markShapes,
   markSvg,
   notInPdf,
+  printed,
   sheetPdf,
+  tints,
   tuckBox,
 } from "../src/index.ts";
 
@@ -184,4 +187,13 @@ it("draws a mark of paths, in a drawing and in a PDF, and refuses anything else 
   expect(sheetPdf(labelSvg(drawn))).toMatch(/ m [\d. ]+ l [\d. ]+ c h f/);
   for (const d of ['M0 0"/><script>', "M0", "L0 0", "M0 0 h5"])
     expect(brandProblem({ ...brand, mark: [{ d, tone: "ink" }] })).toBeDefined();
+});
+
+describe("the brand kit", () => {
+  it("draws every piece from the look, with the person's words made safe", () => {
+    const odd = { ...brand, name: "<A & B>" };
+    const drawn = Object.values({ ...printed(odd, "a@b.example"), ...inUse(odd) });
+    for (const svg of drawn) expect(svg).not.toMatch(/<A|NaN|undefined/);
+    expect(tints("#000000")).toEqual(["#cccccc", "#999999", "#666666", "#333333", "#000000", "#000000"]);
+  });
 });

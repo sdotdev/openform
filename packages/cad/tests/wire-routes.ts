@@ -1,6 +1,6 @@
 // Takes the wires of an example round the parts: where a stretch of a wire would go through one, it is
 // led round it. Worked on the example's written files, at rest, with each piece's contact hulls.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Box3, CubicBezierCurve3, Quaternion, Vector3 } from "three";
 import { ConvexHull } from "three/examples/jsm/math/ConvexHull.js";
@@ -13,6 +13,8 @@ const CLEAR = 1;
 const AT_PIN = 6;
 /** How far from its pin a wire may still be inside the part that the pin is on. */
 const OWN = 10;
+/** Solids further apart than this do not hold each other. */
+const APART = 1;
 
 type Triple = [number, number, number];
 interface Wire {
@@ -35,7 +37,9 @@ interface Joint {
 
 function read(folder: string) {
   const json = (path: string) => JSON.parse(readFileSync(join(folder, path), "utf8"));
-  const joints = readdirSync(join(folder, "joints")).map((file) => json(`joints/${file}`) as Joint);
+  const joints = (existsSync(join(folder, "joints")) ? readdirSync(join(folder, "joints")) : []).map(
+    (file) => json(`joints/${file}`) as Joint,
+  );
   const pieces = new Map(
     readdirSync(join(folder, "instances")).map((file) => {
       const i = json(`instances/${file}`);
@@ -152,6 +156,21 @@ export function through(folder: string): string[] {
   });
 }
 
+/** Each solid that no chain of touching solids ties to the rest, by the boxes round them, in words. */
+export function adrift(folder: string): string[] {
+  const all = [...read(folder).pieces.values()].flatMap((piece) =>
+    piece.hulls.map((h) => ({ name: piece.name, box: h.box.clone().expandByScalar(APART / 2) })),
+  );
+  const groups: (typeof all)[] = [];
+  for (const one of all) {
+    const near = groups.filter((group) => group.some((other) => other.box.intersectsBox(one.box)));
+    const joined = [one, ...near.flat()];
+    groups.splice(0, groups.length, ...groups.filter((group) => !near.includes(group)), joined);
+  }
+  const [, ...others] = groups.sort((a, b) => b.length - a.length);
+  return others.map((group) => [...new Set(group.map((s) => s.name))].join(" and "));
+}
+
 /** The shortest way from one point to another that keeps out of the parts, where there is one. */
 function way(pieces: Pieces, from: Vector3, to: Vector3, ends: Vector3[]): Vector3[] {
   const blocked = new Map<string, boolean>();
@@ -231,7 +250,8 @@ function way(pieces: Pieces, from: Vector3, to: Vector3, ends: Vector3[]): Vecto
   return [from, to];
 }
 
-export function routeWires(folder: string) {
+/** With `byHand`, a wire tied by hand is led round parts only between its pins and its first and last ties. */
+export function routeWires(folder: string, byHand = false) {
   const { pieces, wires } = read(folder);
   const round = (p: Vector3) => p.toArray().map((v) => Math.round(v * 10) / 10) as Triple;
   for (const { file, wire } of wires) {
@@ -250,13 +270,16 @@ export function routeWires(folder: string) {
     };
     for (let n = 1; n < tied.length; n++) {
       const [from, to] = [tied[n - 1]!, tied[n]!];
-      if (!free(from, to)) {
+      // The stretches between ties by hand cross joints close to their axes, and stay as they are.
+      if (!free(from, to) && !(byHand && n > 1 && n < tied.length - 1)) {
         // A new point is tied as the end of its stretch is, so that it moves with it.
         const on = wire.via_on?.[Math.min(n - 1, (wire.via?.length ?? 0) - 1)] ?? null;
         for (const p of way(pieces, from, to, ends).slice(1, -1)) add(p, on);
       }
       if (n < tied.length - 1) add(to, wire.via_on?.[n - 1] ?? null);
     }
+    // The arc can go through a part where the straight line does not. A point in the middle draws it straight.
+    if (!via.length) add(a.clone().lerp(b, 0.5), null);
     const { via: _, via_on: __, ...rest } = wire;
     const next = { ...rest, ...(via.length && { via }), ...(via_on.some(Boolean) && { via_on }) };
     writeFileSync(join(folder, "wires", file), `${JSON.stringify(next, null, 2)}\n`);

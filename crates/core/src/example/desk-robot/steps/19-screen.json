@@ -1,6 +1,10 @@
 {
   "title": "Put the screen for the eyes in",
-  "instruction": "From the open back of the head, set the screen in the window and drive four M2 x 3 screws through its corner holes. Turn only until snug. Leave RES unconnected. Push in the plugs shown.",
+  "instruction": "From the open back of the head, set the screen in the window and drive four M2 x 3 screws through its corner holes. Turn only until snug. Leave RES unconnected: this screen resets itself. Push in the plugs shown.",
+  "tools": [
+    "Screwdriver",
+    "Four M2 x 3 screws"
+  ],
   "pieces": [
     "screen"
   ],

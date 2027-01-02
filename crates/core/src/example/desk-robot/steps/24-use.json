@@ -1,0 +1,10 @@
+{
+  "title": "Power it and try it",
+  "instruction": "Put four AA cells in the holder and plug both boards into your computer. Open app/index.html, the robot's app under Code and files, in Chrome or Edge. Press Connect and Turn on camera, then Talk.",
+  "action": {
+    "do": "test"
+  },
+  "after": [
+    "23-sketch"
+  ]
+}

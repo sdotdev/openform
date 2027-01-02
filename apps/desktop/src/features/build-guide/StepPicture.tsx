@@ -3,6 +3,7 @@
 import type { GuideStep, Project } from "@openform/contracts";
 import { WrenchLayered } from "@openform/ui/icons";
 import { useEffect, useRef, useState } from "react";
+import { arrange, BED_MM, GAP_MM } from "../../cad/plate";
 import { useMeshes } from "../../cad/use-meshes";
 import { realColourOf } from "../../twin/colours";
 import { type Places, View } from "../../twin/scene";
@@ -15,6 +16,18 @@ export function piecesBy(steps: readonly GuideStep[], at: number) {
   const built = steps.slice(0, at + 1).filter((s) => !s.step.breadboard);
   const all = new Set<string>(built.flatMap((s) => s.step.pieces ?? []));
   return { all, now };
+}
+
+/** What a first step that only prints shows: every printed piece, though each goes in later. */
+export function printedAtStart(steps: readonly GuideStep[], at: number, project: Project): Set<string> | undefined {
+  const first = steps[0]?.step;
+  if (at !== 0 || !first || first.breadboard || first.wires?.length || first.parts?.length) return;
+  const printed = new Set(
+    project.parts.flatMap((p) => (p.mass.from === "calculated" && p.mass.process?.process === "printed" ? [p.id] : [])),
+  );
+  const made = project.instances.filter((i) => printed.has(i.part_id)).map((i) => i.id);
+  const pieces = first.pieces ?? [];
+  return pieces.length > 0 && pieces.every((id) => made.includes(id)) ? new Set(made) : undefined;
 }
 
 export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: number }) {
@@ -56,7 +69,8 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     };
   }, [up]);
 
-  const { all, now } = piecesBy(steps, at);
+  const printing = printedAtStart(steps, at, project);
+  const { all, now } = printing ? { all: printing, now: printing } : piecesBy(steps, at);
   const drawn = drawable(project, all, (id) => Boolean(meshes[id] ?? state.shapes[id]));
   // A new list each time the steps are read, so its words decide.
   const key = `${[...all].join(" ")}|${[...now].join(" ")}`;
@@ -78,6 +92,16 @@ export function StepPicture({ steps, at }: { steps: readonly GuideStep[]; at: nu
     const places: Places = Object.fromEntries(
       drawn.flatMap((i) => (i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [])),
     );
+    // Parts just printed lie apart on the table, as on the print bed, and not where they will go.
+    if (printing && printing.size > 1 && up === "0 0 1") {
+      const shapes = drawn.flatMap((i) => {
+        const shape = meshes[i.part_id];
+        return shape ? [{ id: i.id, shape }] : [];
+      });
+      for (const { id, plate, at_mm, turn } of arrange(shapes).placed) {
+        places[id] = { at_mm: [at_mm[0] + plate * (BED_MM + GAP_MM), at_mm[1], at_mm[2]], turn };
+      }
+    }
     view.stand(places);
     // As while it moves: no measure lines, which have no words here.
     view.place(places, true, true);
