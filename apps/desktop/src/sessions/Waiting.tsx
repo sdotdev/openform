@@ -3,6 +3,7 @@
 
 import { Button } from "@openform/ui";
 import { useEffect, useState } from "react";
+import { Notify } from "../features/shell/Notifications";
 import { useSessions } from "./context";
 import { explain } from "./explain";
 import type { SessionStore } from "./store";
@@ -28,18 +29,21 @@ export function Waiting({ store, folder, onReview }: { store: SessionStore; fold
   const [first, ...more] = useSessions(store).approvals;
   const seen = useSeen(first?.id);
   return (
-    <div aria-live="assertive">
+    <Notify>
       {first && !seen && (
-        <p className="flex items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn">
-          <span className="min-w-0 truncate">
+        <p
+          data-notice="warn"
+          className="flex flex-wrap items-center gap-2 border-b bg-status-warn-soft px-3 py-1.5 text-status-warn"
+        >
+          <span className="min-w-0">
             Waiting for your answer. {explain(first, folder).sentence}
             {more.length > 0 && ` (and ${more.length} more)`}
           </span>
-          <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={onReview}>
+          <Button size="sm" variant="outline" className="ml-auto shrink-0" data-leaves onClick={onReview}>
             Review
           </Button>
         </p>
       )}
-    </div>
+    </Notify>
   );
 }

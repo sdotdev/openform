@@ -39,3 +39,6 @@ export const runSettings = async (page: Page) => {
   const button = page.getByRole("button", { name: "Run settings" });
   if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
 };
+
+/** Opens the notifications, where what openform has to tell is listed. */
+export const notifications = (page: Page) => page.getByRole("button", { name: "Notifications", exact: true }).click();

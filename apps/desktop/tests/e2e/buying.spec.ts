@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Buying } from "../../../../crates/contracts/ts/generated";
 import { start as startSession } from "./chat";
 import { type Core, fakeCore, sent } from "./fake-core";
-import { tab } from "./panel";
+import { notifications, tab } from "./panel";
 
 // Test data: an invented shop and prices. The sum is the core's, and tested there.
 const buying: Buying = {
@@ -277,6 +277,7 @@ test("what an agent may have written is a proposal, and what was put back is sai
   if (line) line.cost = { from: "unknown", reason: "No offer is taken yet." };
   await open(page, { buying: proposed });
   await expect(page.getByText("Added in the file while an agent was working")).toBeVisible();
+  await notifications(page);
   await expect(page.getByText(/Your buying list is as you left it/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Take the cheapest of each" })).toBeVisible();
   // Its link opens like any other: only by a click, on a button that names the shop.

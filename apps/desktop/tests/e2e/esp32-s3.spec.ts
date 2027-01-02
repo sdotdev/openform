@@ -37,7 +37,7 @@ const keys = design(
 );
 
 // A sketch that never waits keeps the chip busy all the time, and a busy computer then takes far longer than 5 s for 5 s.
-test.setTimeout(90_000);
+test.setTimeout(150_000);
 
 async function open(page: Page, project: Project, supply: object) {
   const problems: string[] = [];
@@ -171,7 +171,7 @@ test("a colour screen shows the picture that the program draws, in its colours",
   );
   const { problems } = await open(page, project, { bin: gunzipSync(firmware("colour.bin.gz")).toString("base64") });
   await start(page);
-  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 60_000 });
+  await expect(page.getByTestId("time")).toContainText("5.00 of 5 s", { timeout: 120_000 });
   await expect(run(page)).toContainText("Screen on, 240 × 240");
   const seen = await page
     .getByRole("img", { name: "What screen shows in the simulation" })

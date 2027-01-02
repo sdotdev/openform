@@ -6,6 +6,7 @@ import { Usage } from "@/usage/Usage";
 import type { OnBatch } from "../../crew";
 import type { Ask } from "../../session";
 import { AppMenu, type MenuActions } from "./AppMenu";
+import { Notifications } from "./Notifications";
 import type { Views } from "./views";
 import { WindowControls } from "./WindowControls";
 import { frame } from "./window-link";
@@ -86,6 +87,7 @@ export function Header({
               {MAC ? "⌘ K" : "Ctrl K"}
             </kbd>
           </Button>
+          <Notifications />
           <Usage ask={ask} onBatch={onBatch} onMore={onUsage} />
           <Button variant="ghost" size="icon-sm" aria-label="Settings" onClick={menu.onSettings}>
             <SettingsLayered aria-hidden className="size-5" />

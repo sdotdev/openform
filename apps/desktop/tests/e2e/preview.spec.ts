@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { start as startSession } from "./chat";
 import { fakeCore, sent } from "./fake-core";
+import { notifications } from "./panel";
 
 type Preview = { available: boolean; state: Record<string, string> };
 
@@ -120,6 +121,7 @@ test("while an agent works beside a running preview, the screen says what that m
     { prompt: "Change the button", asked_by: { who: "user" } },
     { turn_id: "turn-1" },
   );
+  await notifications(page);
   await expect(warning).toBeVisible();
   await page.getByRole("button", { name: "Stop the preview" }).press("Enter");
   await expect(warning).toHaveCount(0);
