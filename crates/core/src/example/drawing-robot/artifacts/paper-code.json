@@ -1,0 +1,29 @@
+{
+  "id": "paper-code",
+  "name": "Card, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "paper"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Card/Card.js",
+        "bytes": 214,
+        "sha256": "f790dd5407e54cd4fc901286f64ef8ed58c45d7249699046b137556cc8aac6b1"
+      },
+      {
+        "path": "cad/Card/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "cap-2-3-shape",
+  "name": "Square root cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-2-3-code"
+        },
+        "revision": "6ef85741e6dded867b6e01d9e0b58977e1cef00d628c5db73107ce472973499a"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Square root cap/view.bin",
+        "bytes": 44352,
+        "sha256": "8d344053cd5466d47317a8628d5465cccab846896d9a72b833c79ea3b13a71c9"
+      },
+      {
+        "path": "cad/Square root cap/part.solids.json",
+        "bytes": 66975,
+        "sha256": "f364f54ea7388934b85987376ec627842ee1c8747d02e8ff93405601b1b7ecb4"
+      },
+      {
+        "path": "cad/Square root cap/shape.json",
+        "bytes": 1349,
+        "sha256": "76b2ec1c553716e13b91f281b8c7daa9b9b5bc88d9838c63ce068d194c295fea"
+      },
+      {
+        "path": "cad/Square root cap/part.step",
+        "bytes": 100795,
+        "sha256": "3f01cafcbcee0b6bd40693a37d33d4ceb99575b33ac4fb20d044a933b588c16a"
+      }
+    ]
+  }
+}

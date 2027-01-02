@@ -1,0 +1,20 @@
+{
+  "id": "sketch",
+  "name": "Calculator sketch",
+  "kind": "sketch",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "firmware/calculator.ino",
+        "bytes": 11335,
+        "sha256": "1ea86650e8a4245ad086ac25f322f2423ac9e3a738124775697c3dda342feb2d"
+      }
+    ]
+  }
+}

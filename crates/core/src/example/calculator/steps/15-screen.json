@@ -1,0 +1,20 @@
+{
+  "title": "Fit the screen",
+  "instruction": "Set the screen in the lid's window from below, screw its corners down with M2.5 screws and solder its four wires.",
+  "pieces": [
+    "screen"
+  ],
+  "action": {
+    "do": "solder",
+    "at": "screen"
+  },
+  "wires": [
+    "screen-power-to-board-5v",
+    "screen-ground-to-board-gnd-1",
+    "screen-clock-to-board-a5",
+    "screen-data-to-board-a4"
+  ],
+  "after": [
+    "14-column-5"
+  ]
+}

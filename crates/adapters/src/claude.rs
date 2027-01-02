@@ -209,13 +209,13 @@ fn team() -> Json {
             "The 3D model tab: parts, shapes, places, joints and materials.",
             "Read openform's skill \"design-rules\" first. Add parts and joints with \"design\", make shapes with \"shape\" and \"save_shape\", and see them with \"look\", to the contract you are given. Edit files only to delete, rename or turn what is there, or for materials, and \"check\" after. Leave the firmware folder alone.",
             &["design", "save_shape", "shape", "move", "look", "fit", "verify", "weight"],
-            FILES,
+            &[FILES, WEB].concat(),
         ),
         "circuit": agent(
             "The Circuit tab: the wiring.",
             "Read openform's skill \"circuits\" first. Join the parts' pins to the contract you are given, with \"design\", the project's wires or a SKiDL script, and check them with \"wiring\". Leave shapes and firmware alone.",
             &["design", "wiring"],
-            FILES,
+            &[FILES, WEB].concat(),
         ),
         "code": agent(
             "The Code and files tab: firmware, apps and other software.",

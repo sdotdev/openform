@@ -1,0 +1,29 @@
+{
+  "id": "cap-2-4-code",
+  "name": "ln cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/ln cap/ln cap.js",
+        "bytes": 1048,
+        "sha256": "1e3ffc5c63764f986494957daab5d6a56ab780f9f3348c763efbe8bd864c917d"
+      },
+      {
+        "path": "cad/ln cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

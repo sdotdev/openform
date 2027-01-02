@@ -1,0 +1,9 @@
+{
+  "id": "bezel-on-frontplate",
+  "name": "Screen surround on frontplate",
+  "parent": "frontplate",
+  "child": "bezel",
+  "moves": {
+    "motion": "fixed"
+  }
+}

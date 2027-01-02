@@ -1,0 +1,16 @@
+{
+  "title": "Fit the pinion on the servo",
+  "instruction": "Press the pinion onto the shaft of the pen servo. Screw it on if it has a hole through its middle; if not, hold it with a dot of glue.",
+  "tools": [
+    "Screwdriver",
+    "Glue"
+  ],
+  "check": "It turns with the shaft.",
+  "pieces": [
+    "pinion"
+  ],
+  "wires": [],
+  "after": [
+    "13-lift-servo"
+  ]
+}

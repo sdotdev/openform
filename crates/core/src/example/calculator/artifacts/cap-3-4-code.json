@@ -1,0 +1,29 @@
+{
+  "id": "cap-3-4-code",
+  "name": "Delete cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-3-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Delete cap/Delete cap.js",
+        "bytes": 1283,
+        "sha256": "375498b10b3f62a037852f1b447e7b66ece607b0182a9dfc7ae8a481e064a935"
+      },
+      {
+        "path": "cad/Delete cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

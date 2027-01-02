@@ -1,0 +1,51 @@
+{
+  "id": "cap-2-2-shape",
+  "name": "Close bracket cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-2-2-code"
+        },
+        "revision": "6d0976fbead447ab864f707312ba56c233cdbf26e0165f58c157c4383e1c3718"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Close bracket cap/view.bin",
+        "bytes": 44304,
+        "sha256": "dd4c9e3e3fdf166a0b264683fe942cb14214297d884d8a7baaa82b018f982534"
+      },
+      {
+        "path": "cad/Close bracket cap/part.solids.json",
+        "bytes": 66942,
+        "sha256": "d99ee3f8d945e024f4afbdf87069e719ceea726c93be49d6417f14125d39805b"
+      },
+      {
+        "path": "cad/Close bracket cap/shape.json",
+        "bytes": 1343,
+        "sha256": "43169c47ebf676ae86bbd29d919fb8e60a2932f905c459cd3e17e1dce1859349"
+      },
+      {
+        "path": "cad/Close bracket cap/part.step",
+        "bytes": 101792,
+        "sha256": "619aa2adea9f11caaba30fc9327cc149df13bc500e3dd717c7782f363b8ad07f"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "paper",
+  "part_id": "paper",
+  "name": "Card",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

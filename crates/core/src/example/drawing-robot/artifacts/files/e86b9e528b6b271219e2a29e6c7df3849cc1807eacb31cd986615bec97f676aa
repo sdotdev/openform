@@ -1,0 +1,9 @@
+// From the elbow's shaft to the guide that the pen slides in, 72 mm on, with the seat of the
+// servo that lifts the pen. All sizes are in mm.
+function main(cad) {
+  const hole = cad.drawPolysides(2.6, 8).sketchOnPlane("XY").extrude(2.6).translate([0, 70, 63]);
+  const bar = cad.makeBox([-6, 62, 63], [6, 137, 68]).cut(hole);
+  const guide = cad.makeBox([-7, 135.4, 58], [7, 149, 68]).cut(cad.makeBox([-4.15, 137.85, 57], [4.15, 146.15, 69]));
+  const seat = cad.makeBox([-24, 114, 63], [-3, 124, 73.8]);
+  return [{ shape: bar.fuse(guide).fuse(seat), name: "Forearm", colour: "#2f8f5b" }];
+}

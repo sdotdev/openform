@@ -1,0 +1,32 @@
+{
+  "id": "firmware",
+  "name": "Drawing robot firmware",
+  "kind": "firmware",
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "sketch"
+        },
+        "revision": "d92911911e24b2d89fbeb43eb12583afd5779839e981bc42786da659179a4446"
+      }
+    ],
+    "tool": {
+      "name": "arduino:avr",
+      "version": "1.8.6"
+    },
+    "files": [
+      {
+        "path": "firmware/drawing-robot.hex",
+        "bytes": 12127,
+        "sha256": "a2aabb5a4cf09e99e65370e86524cf532588ab3e3e0dc12450ada18dc865f4a4"
+      }
+    ]
+  }
+}

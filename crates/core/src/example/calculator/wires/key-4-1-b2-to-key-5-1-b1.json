@@ -1,0 +1,19 @@
+{
+  "id": "key-4-1-b2-to-key-5-1-b1",
+  "from": {
+    "instance_id": "key-4-1",
+    "pin_id": "b2"
+  },
+  "to": {
+    "instance_id": "key-5-1",
+    "pin_id": "b1"
+  },
+  "colour": "yellow",
+  "via": [
+    [
+      -25.5,
+      -26,
+      21.3
+    ]
+  ]
+}

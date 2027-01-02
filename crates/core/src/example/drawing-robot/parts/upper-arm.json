@@ -1,0 +1,92 @@
+{
+  "id": "upper-arm",
+  "name": "Upper arm",
+  "count": 1,
+  "mass": {
+    "from": "calculated",
+    "material_id": "pla",
+    "process": {
+      "process": "printed",
+      "settings": {
+        "layer_mm": 0.2,
+        "line_mm": 0.45,
+        "walls": 3,
+        "top_layers": 4,
+        "bottom_layers": 4,
+        "infill": 0.2,
+        "supports": false
+      }
+    },
+    "geometry": {
+      "volume": {
+        "state": "known",
+        "number": 5900.287564855462,
+        "unit": "mm3",
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "centre": {
+        "state": "known",
+        "at_mm": [
+          1.2418838712491689e-18,
+          34.79067719049871,
+          33.51011051097386
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      },
+      "volume_inertia": {
+        "state": "known",
+        "moments": [
+          3534946.90102995,
+          109403.16130959056,
+          3619758.7831131807
+        ],
+        "products": [
+          4.656612873077393e-10,
+          4.656612873077393e-10,
+          -2075.4351401624735
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "calculated",
+          "source": "The shape of the part",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    "masses": [
+      {
+        "mass": {
+          "state": "known",
+          "number": 0.004456805159126383,
+          "unit": "kg",
+          "range": {
+            "low": 0.003920942955243152,
+            "high": 0.00523155444306054
+          },
+          "evidence": {
+            "supplied_by": "openform",
+            "obtained": "estimate",
+            "source": "openform's print estimate",
+            "date": "2026-12-31",
+            "conditions": "Within 10% of PrusaSlicer 2.7.2 with a 0.4 mm nozzle for every shape tested at settings like these. The range also covers the density of PLA. Supports are not included. Printers differ, so weigh it once it is printed."
+          }
+        },
+        "made_for": "286ca1fe4e961d25515cb8deba9940cd"
+      }
+    ]
+  },
+  "pins": [],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {}
+}

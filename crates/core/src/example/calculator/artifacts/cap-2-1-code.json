@@ -1,0 +1,29 @@
+{
+  "id": "cap-2-1-code",
+  "name": "Open bracket cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Open bracket cap/Open bracket cap.js",
+        "bytes": 846,
+        "sha256": "89c5f007ad2b0631eed54d34dad1799fda1ebc8be7e48b37fbd528b2246ae266"
+      },
+      {
+        "path": "cad/Open bracket cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

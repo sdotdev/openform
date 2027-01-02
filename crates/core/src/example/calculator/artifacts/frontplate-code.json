@@ -1,0 +1,29 @@
+{
+  "id": "frontplate-code",
+  "name": "Lid, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "frontplate"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Lid/Lid.js",
+        "bytes": 1596,
+        "sha256": "5addde63215fe279408c5716e83573a8d08fd9215a2bd365d9dbd393afc62f0a"
+      },
+      {
+        "path": "cad/Lid/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

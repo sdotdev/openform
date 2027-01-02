@@ -1,0 +1,51 @@
+{
+  "id": "cap-1-1-shape",
+  "name": "SHIFT cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-1-1-code"
+        },
+        "revision": "f84e2168b8dd4e330a61e3e83d13cb5dc95f19bcd61a6e4f8d585626aee05d66"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/SHIFT cap/view.bin",
+        "bytes": 52272,
+        "sha256": "d8024d0595a14f9ce60dd6fd31a63a1f90fbabc2321c0fb67411ab8a799a5e6e"
+      },
+      {
+        "path": "cad/SHIFT cap/part.solids.json",
+        "bytes": 73760,
+        "sha256": "01b6f6802549d1e4021d6e665ff16fa1f8b5982771676bf83e78f93ab91695a2"
+      },
+      {
+        "path": "cad/SHIFT cap/shape.json",
+        "bytes": 1357,
+        "sha256": "63024780c6ee0834fc8fdc4a66a88072f1464fc4296b781f2ac106cb8cff533c"
+      },
+      {
+        "path": "cad/SHIFT cap/part.step",
+        "bytes": 252965,
+        "sha256": "a96305281475b1bf48020217383ba75dbcb37b800f38ecad77e3fd938c48ff90"
+      }
+    ]
+  }
+}

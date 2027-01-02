@@ -1,0 +1,51 @@
+{
+  "id": "cap-5-5-shape",
+  "name": "Minus cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-5-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-5-5-code"
+        },
+        "revision": "e734d9c25426e2299d001e00d1c4f59b8463f25bf5ac919a1c77c38a9c760dc0"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Minus cap/view.bin",
+        "bytes": 42864,
+        "sha256": "3f327188ba49c382535b148397e1ce014fc2d5ff649ac03a3cfd15b6ebf1523b"
+      },
+      {
+        "path": "cad/Minus cap/part.solids.json",
+        "bytes": 70976,
+        "sha256": "7bef84095bcca07367868a59a2eba3b4100ff3748bff822c284c77694f7c0694"
+      },
+      {
+        "path": "cad/Minus cap/shape.json",
+        "bytes": 1308,
+        "sha256": "cc2bd05e1cbc403112603bdabf7ecc26838cca6c408a641437e0637aba6869fb"
+      },
+      {
+        "path": "cad/Minus cap/part.step",
+        "bytes": 71759,
+        "sha256": "5c61ed6a941276460c6301652938fc3a30d0bbcf66f5f8045897955bd57e3faf"
+      }
+    ]
+  }
+}

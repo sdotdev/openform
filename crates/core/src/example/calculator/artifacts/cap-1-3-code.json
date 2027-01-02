@@ -1,0 +1,29 @@
+{
+  "id": "cap-1-3-code",
+  "name": "cos cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/cos cap/cos cap.js",
+        "bytes": 1126,
+        "sha256": "8eb95b6f615aa2d93020cd085381c1c34d867633ac96431bfee025ee3c99008b"
+      },
+      {
+        "path": "cad/cos cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

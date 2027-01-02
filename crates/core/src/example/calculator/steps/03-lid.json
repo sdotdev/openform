@@ -1,0 +1,12 @@
+{
+  "title": "Lay the lid face down",
+  "instruction": "Turn the printed lid over. The buttons go into its square holes from this side.",
+  "pieces": [
+    "frontplate",
+    "shifts-1",
+    "shifts-2"
+  ],
+  "after": [
+    "02-cut"
+  ]
+}

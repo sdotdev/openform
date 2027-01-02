@@ -1,0 +1,115 @@
+{
+  "id": "battery",
+  "name": "Batteries for the servos",
+  "count": 1,
+  "mass": {
+    "from": "supplied",
+    "mass": {
+      "state": "known",
+      "number": 0.145,
+      "unit": "kg",
+      "evidence": {
+        "source": "The holder weighs 34.9 g, and four NiMH cells about 110 g.",
+        "supplied_by": "openform",
+        "obtained": "estimate",
+        "date": "2026-12-28"
+      }
+    },
+    "centre_of_gravity": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    },
+    "inertia": {
+      "state": "unknown",
+      "reason": "The maker's document does not give it."
+    }
+  },
+  "pins": [
+    {
+      "id": "plus",
+      "label": "+",
+      "role": "source",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 4.8,
+        "unit": "V",
+        "evidence": {
+          "source": "Panasonic eneloop BK-3MCC, https://www.panasonic-eneloop.eu/en/products/eneloop/",
+          "supplied_by": "manufacturer",
+          "obtained": "datasheet",
+          "as_printed": "1.2 V a cell",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "known",
+        "number": 3,
+        "unit": "A",
+        "evidence": {
+          "source": "The cells give several amps. The holder's thin leads are good for about 3 A.",
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "date": "2026-12-28"
+        }
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.5,
+          8,
+          8
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    },
+    {
+      "id": "minus",
+      "label": "-",
+      "role": "ground",
+      "can": [],
+      "volts": {
+        "state": "known",
+        "number": 0,
+        "unit": "V",
+        "evidence": {
+          "source": "Every voltage is measured from ground.",
+          "supplied_by": "openform",
+          "obtained": "reference",
+          "date": "2026-12-28"
+        }
+      },
+      "max_amps": {
+        "state": "unknown",
+        "reason": "What a ground pin can take is not given."
+      },
+      "place": {
+        "state": "known",
+        "at_mm": [
+          31.5,
+          -8,
+          8
+        ],
+        "evidence": {
+          "supplied_by": "openform",
+          "obtained": "estimate",
+          "source": "Read off the simple shape drawn for this example.",
+          "date": "2026-12-31"
+        }
+      }
+    }
+  ],
+  "joined_pins": [],
+  "shared_limits": [],
+  "settings": {
+    "library": {
+      "kind": "word",
+      "value": "battery-4aa-nimh"
+    }
+  }
+}

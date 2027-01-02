@@ -1,0 +1,52 @@
+{
+  "id": "lift-servo-ground-to-battery-minus",
+  "from": {
+    "instance_id": "lift-servo",
+    "pin_id": "ground"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "minus"
+  },
+  "colour": "black",
+  "via": [
+    [
+      -14,
+      96,
+      77
+    ],
+    [
+      -18,
+      70,
+      81
+    ],
+    [
+      -18,
+      56,
+      61
+    ],
+    [
+      -11,
+      6,
+      45
+    ],
+    [
+      -17,
+      -16,
+      33
+    ],
+    [
+      -9.5,
+      -43.5,
+      15.5
+    ]
+  ],
+  "via_on": [
+    "forearm",
+    "forearm",
+    "upper-arm",
+    "upper-arm",
+    null,
+    null
+  ]
+}

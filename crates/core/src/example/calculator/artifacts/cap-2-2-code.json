@@ -1,0 +1,29 @@
+{
+  "id": "cap-2-2-code",
+  "name": "Close bracket cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-2-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Close bracket cap/Close bracket cap.js",
+        "bytes": 847,
+        "sha256": "0773495b91753b7b5f7e0d4e639587dd0bd35a4c7cd01e711df21aeae7cefefa"
+      },
+      {
+        "path": "cad/Close bracket cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

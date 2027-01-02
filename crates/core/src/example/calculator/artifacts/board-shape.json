@@ -1,0 +1,51 @@
+{
+  "id": "board-shape",
+  "name": "Arduino Uno, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "board"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "board-code"
+        },
+        "revision": "718debbac111ceda02c599bfc5ec8be0c6b975bbfc2b8ce2c8d3cb28d68cc24b"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Arduino Uno/view.bin",
+        "bytes": 6528,
+        "sha256": "ca7258e0c273b8eddbe4adf360bde5bbb98538508657648708144229ec725421"
+      },
+      {
+        "path": "cad/Arduino Uno/part.solids.json",
+        "bytes": 3944,
+        "sha256": "d27a0a26c2ea1def239635e1e949b31ad5be51158043cdfb76fece190734e077"
+      },
+      {
+        "path": "cad/Arduino Uno/shape.json",
+        "bytes": 1431,
+        "sha256": "ab3203c2cb36b483726b88fbcd4f6207b1db6e7645d2d6f7e0d26003832348a4"
+      },
+      {
+        "path": "cad/Arduino Uno/part.step",
+        "bytes": 139115,
+        "sha256": "b2d1b87ae2dea54b64a4571da7301435e67c2a42612f82c256d5c74e04300449"
+      }
+    ]
+  }
+}

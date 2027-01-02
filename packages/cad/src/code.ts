@@ -358,7 +358,9 @@ function run(
     throw new Refused(`\`main\` has to return between 1 and ${LIMITS.bodies} shapes.`);
   }
   const shapes = answer.map((one: Record<string, unknown>, at): Shaped => {
-    const { ref, name, colour } = one ?? {};
+    const { ref, name, colour, color } = one ?? {};
+    // Else the colour is dropped without a word.
+    if (color !== undefined) throw new Refused('A shape\'s colour goes in "colour", not "color".');
     return { shape: bench.shape(ref), ...described(name, colour, at) };
   });
   // The file would hold it once, and nobody would know where the other one went.

@@ -1,0 +1,40 @@
+{
+  "id": "board-d10-to-elbow-servo-signal",
+  "from": {
+    "instance_id": "board",
+    "pin_id": "d10"
+  },
+  "to": {
+    "instance_id": "elbow-servo",
+    "pin_id": "signal"
+  },
+  "colour": "yellow",
+  "via": [
+    [
+      1.1,
+      -11.2,
+      29.1
+    ],
+    [
+      -14,
+      -16,
+      32
+    ],
+    [
+      -9,
+      6,
+      42
+    ],
+    [
+      -10,
+      44,
+      42
+    ]
+  ],
+  "via_on": [
+    null,
+    null,
+    "upper-arm",
+    "upper-arm"
+  ]
+}

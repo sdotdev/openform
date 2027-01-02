@@ -12,9 +12,11 @@ import { madeFiles } from "../../../apps/desktop/src/cad/files.ts";
 import { known, recordOf } from "../../library/src/index.ts";
 import { madeFor } from "../../materials/src/mass.ts";
 import { DEFAULT_PRINT } from "../../materials/src/print.ts";
+import { calculator } from "../examples/calculator.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
 import { deskRobot } from "../examples/desk-robot.ts";
+import { drawingRobot } from "../examples/drawing-robot.ts";
 import { everyPart } from "../examples/every-part.ts";
 import { flower } from "../examples/flower.ts";
 import { robotArm } from "../examples/robot-arm.ts";
@@ -351,9 +353,9 @@ async function write(made: Definition, client: CadClient) {
 
   put("openform.json", { schema_version: 4, id: made.key, name: made.name, created_at: AT, up: [0, 0, 1] });
   put("brief.md", `${made.brief}\n`);
-  if (made.app) {
+  if (made.app || made.page) {
     const page = readFileSync(join(ROOT, "packages/cad/examples/app.html"), "utf8");
-    const buttons = made.app.map(
+    const buttons = (made.app ?? []).map(
       ([label, send, more]) =>
         `<button type="button" data-send="${send}"${Object.entries(more ?? {})
           .map(([name, value]) => ` data-${name}="${value}"`)
@@ -574,9 +576,18 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart, deskRobot].filter(
-        (m) => !process.env.ONLY || m.key === process.env.ONLY,
-      ))
+      for (const made of [
+        cat,
+        car,
+        lamp,
+        rocket,
+        flower,
+        robotArm,
+        everyPart,
+        deskRobot,
+        calculator,
+        drawingRobot,
+      ].filter((m) => !process.env.ONLY || m.key === process.env.ONLY))
         await write(made, client);
     } finally {
       client.close();

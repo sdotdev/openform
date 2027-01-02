@@ -1,0 +1,19 @@
+// The cap of the Times key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(15, -17).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [15, -17, 28]));
+  const dots = [
+    [13.80, -16.60, 14.60, -15.80],
+    [15.40, -16.60, 16.20, -15.80],
+    [14.60, -17.40, 15.40, -16.60],
+    [13.80, -18.20, 14.60, -17.40],
+    [15.40, -18.20, 16.20, -17.40],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#f1f1ec" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

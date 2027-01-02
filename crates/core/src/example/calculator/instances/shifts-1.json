@@ -1,0 +1,20 @@
+{
+  "id": "shifts-1",
+  "part_id": "shifts-1",
+  "name": "Shift names, row 1",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

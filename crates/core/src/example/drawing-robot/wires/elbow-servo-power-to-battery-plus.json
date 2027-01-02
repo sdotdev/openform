@@ -1,0 +1,40 @@
+{
+  "id": "elbow-servo-power-to-battery-plus",
+  "from": {
+    "instance_id": "elbow-servo",
+    "pin_id": "power"
+  },
+  "to": {
+    "instance_id": "battery",
+    "pin_id": "plus"
+  },
+  "colour": "red",
+  "via": [
+    [
+      -10,
+      44,
+      40
+    ],
+    [
+      -9,
+      6,
+      40
+    ],
+    [
+      -14,
+      -16,
+      30
+    ],
+    [
+      -9,
+      -31,
+      12.5
+    ]
+  ],
+  "via_on": [
+    "upper-arm",
+    "upper-arm",
+    null,
+    null
+  ]
+}

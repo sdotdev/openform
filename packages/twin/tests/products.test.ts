@@ -54,29 +54,37 @@ function setup(key: string, under?: string): Setup {
 }
 
 // A part that is fixed or turns on another has to reach it: nothing hangs in the air.
-it.each(["car", "desk-arm", "desk-lamp", "desk-robot", "flower", "robot-arm", "rocket", "waving-cat"])(
-  "every part of the %s touches what holds it",
-  (key) => {
-    const { project, shapes } = setup(key);
-    // The box round each convex piece of a part, where the part stands.
-    const boxes = (id: string) => {
-      const piece = project.instances.find((i) => i.id === id);
-      if (piece?.place.state !== "known") return [];
-      const { at_mm, turn } = piece.place;
-      return (shapes![piece.part_id] as { points_mm: [number, number, number][] }[]).map(({ points_mm }) => {
-        const points = points_mm.map((p) => add(at_mm, turnBy(turn, p)));
-        return [0, 1, 2].map((k) => [Math.min(...points.map((p) => p[k]!)), Math.max(...points.map((p) => p[k]!))]);
-      });
-    };
-    for (const { parent, child } of project.joints) {
-      const held = boxes(parent);
-      const gaps = boxes(child).flatMap((a) =>
-        held.map((b) => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a[k]![0]! - b[k]![1]!, b[k]![0]! - a[k]![1]!)))),
-      );
-      expect(Math.min(...gaps), `${child} on ${parent}`).toBeLessThan(0.6);
-    }
-  },
-);
+it.each([
+  "calculator",
+  "car",
+  "desk-arm",
+  "desk-lamp",
+  "desk-robot",
+  "drawing-robot",
+  "flower",
+  "robot-arm",
+  "rocket",
+  "waving-cat",
+])("every part of the %s touches what holds it", (key) => {
+  const { project, shapes } = setup(key);
+  // The box round each convex piece of a part, where the part stands.
+  const boxes = (id: string) => {
+    const piece = project.instances.find((i) => i.id === id);
+    if (piece?.place.state !== "known") return [];
+    const { at_mm, turn } = piece.place;
+    return (shapes![piece.part_id] as { points_mm: [number, number, number][] }[]).map(({ points_mm }) => {
+      const points = points_mm.map((p) => add(at_mm, turnBy(turn, p)));
+      return [0, 1, 2].map((k) => [Math.min(...points.map((p) => p[k]!)), Math.max(...points.map((p) => p[k]!))]);
+    });
+  };
+  for (const { parent, child } of project.joints) {
+    const held = boxes(parent);
+    const gaps = boxes(child).flatMap((a) =>
+      held.map((b) => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a[k]![0]! - b[k]![1]!, b[k]![0]! - a[k]![1]!)))),
+    );
+    expect(Math.min(...gaps), `${child} on ${parent}`).toBeLessThan(0.6);
+  }
+});
 
 it("the desk arm turns all the way up with nothing wrong", () => {
   const made = setup("desk-arm-fixed", "desk-arm");
@@ -224,6 +232,7 @@ it.each([
   ["desk-lamp", { "neck-tilt": [0, 35] }],
   ["desk-robot", { pan: [-45, 0, 45], tilt: [-25, 0, 25] }],
   ["robot-arm", { waist: [0, 45, 90], shoulder: [0, 15, 35], elbow: [0, 15, 30], grip: [0, 30] }],
+  ["drawing-robot", { shoulder: [-135, -90, -45, 0, 45], elbow: [0, 30, 60, 90, 120, 150], lift: [0, 60] }],
 ])("no wire of the %s is pulled tight or caught in any pose", (key, joints) => {
   const made = setup(key);
   const mechanism = new Mechanism(made.project, [], new Set());
@@ -357,3 +366,24 @@ it("the lucky cat waves by itself, touches nothing and its app stops it", () => 
   twin.runTo(5);
   expect(twin.frame().joints.wave?.position).toBeCloseTo(0, 0);
 });
+
+it("the calculator takes keys and works the sum out, with nothing inside anything else", () => {
+  const made = setup("calculator");
+  const twin = new Twin(made);
+  let seconds = 1;
+  twin.runTo(seconds);
+  // 7 × 6 = then √ 81 ) = then sin 30 = then sin .00001 =, which is small but not 0
+  const typed = ["3-1", "4-4", "4-3", "6-5", "2-3", "3-2", "5-1", "2-2", "6-5", "1-2", "5-3", "6-1", "6-5"];
+  typed.push("1-2", "6-2", "6-1", "6-1", "6-1", "6-1", "5-1", "6-5");
+  for (const key of typed.map((k) => `key-${k}`)) {
+    twin.give({ input: "press", instance_id: key });
+    seconds += 0.15;
+    twin.runTo(seconds);
+    twin.give({ input: "let_go", instance_id: key });
+    seconds += 0.15;
+    twin.runTo(seconds);
+  }
+  expect(twin.frame().serial.text).toBe("42\r\n9\r\n0.5\r\n1.745e-07\r\n");
+  expect(twin.frame().problems).toEqual([]);
+  expect(clashes(made.project, twin.frame())).toEqual([]);
+}, 120_000);

@@ -1,0 +1,29 @@
+{
+  "id": "cap-1-1-code",
+  "name": "SHIFT cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-1"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/SHIFT cap/SHIFT cap.js",
+        "bytes": 1734,
+        "sha256": "a6a0c02c80d8860631fdd984adc1e857c2908c6e0fbeb8a8d4c1709993e15171"
+      },
+      {
+        "path": "cad/SHIFT cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

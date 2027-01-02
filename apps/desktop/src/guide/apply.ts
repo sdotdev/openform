@@ -192,12 +192,14 @@ export function planned(
       // Only with the stand-in shape that it gets now: a shape that is there may be one to print.
       const bought = part.bought && code && !shaped && !old.settings.bought;
       const scene = part.scene && !(old.settings.scene?.kind === "word" && old.settings.scene.value === part.scene);
-      if (lacks.length || count > old.count || bought || mass || scene) {
+      const source = !old.settings.source && part.source;
+      if (lacks.length || count > old.count || bought || mass || scene || source) {
         before.push({ record: "part", value: old });
         const settings = {
           ...old.settings,
           ...(bought && { bought: { kind: "yes" as const, value: true } }),
           ...(scene && sceneOf(part)),
+          ...(source && { source: { kind: "word" as const, value: source } }),
         };
         records.push({
           record: "part",
@@ -213,7 +215,10 @@ export function planned(
         pins,
         joined_pins: [],
         shared_limits: [],
-        settings: part.bought ? { bought: { kind: "yes", value: true } } : {},
+        settings: {
+          ...(part.bought && { bought: { kind: "yes" as const, value: true } }),
+          ...(part.source && { source: { kind: "word" as const, value: part.source } }),
+        },
       };
       const made = entry ? recordOf(entry, id, name, part.count, part.chosen) : value;
       records.push({ record: "part", value: { ...made, settings: { ...made.settings, ...sceneOf(part) } } });

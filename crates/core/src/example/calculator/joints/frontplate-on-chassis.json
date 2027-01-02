@@ -1,0 +1,9 @@
+{
+  "id": "frontplate-on-chassis",
+  "name": "Lid on chassis",
+  "parent": "chassis",
+  "child": "frontplate",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "lift-servo-on-forearm",
+  "name": "Pen servo on forearm",
+  "parent": "forearm",
+  "child": "lift-servo",
+  "moves": {
+    "motion": "fixed"
+  }
+}

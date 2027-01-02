@@ -1,0 +1,12 @@
+{
+  "title": "Fit the pen holder",
+  "instruction": "Fit the pen holder onto its pivot on the forearm, where the picture shows.",
+  "check": "It moves freely and does not fall off.",
+  "pieces": [
+    "pen"
+  ],
+  "wires": [],
+  "after": [
+    "11-forearm"
+  ]
+}

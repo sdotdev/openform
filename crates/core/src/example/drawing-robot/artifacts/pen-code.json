@@ -1,0 +1,29 @@
+{
+  "id": "pen-code",
+  "name": "Pen holder, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "pen"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Pen holder/Pen holder.js",
+        "bytes": 1014,
+        "sha256": "8db08d1322eec7e385f6969b34618a05e28c2ca6c0f0b0da7fb6c0aa7f3ddef6"
+      },
+      {
+        "path": "cad/Pen holder/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

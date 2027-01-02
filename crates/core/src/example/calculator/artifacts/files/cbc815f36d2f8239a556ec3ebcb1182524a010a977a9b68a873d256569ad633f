@@ -1,0 +1,29 @@
+// The cap of the sin key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(10.8, 6.4, 3.1).translate(-15, 22).sketchOnPlane("XY")
+    .extrude(31 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31))
+    .cut(cad.makeCylinder(1.85, 1.6, [-15, 22, 28]));
+  const dots = [
+    [-17.70, 22.30, -16.50, 22.90],
+    [-18.30, 21.70, -17.10, 22.30],
+    [-17.70, 21.10, -16.50, 21.70],
+    [-18.30, 20.50, -16.50, 21.10],
+    [-15.30, 22.90, -14.70, 23.50],
+    [-15.30, 21.70, -14.70, 22.30],
+    [-15.30, 21.10, -14.70, 21.70],
+    [-15.30, 20.50, -14.70, 21.10],
+    [-13.50, 22.30, -12.30, 22.90],
+    [-13.50, 21.70, -12.90, 22.30],
+    [-12.30, 21.70, -11.70, 22.30],
+    [-13.50, 21.10, -12.90, 21.70],
+    [-12.30, 21.10, -11.70, 21.70],
+    [-13.50, 20.50, -12.90, 21.10],
+    [-12.30, 20.50, -11.70, 21.10],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31], [x2, y2, 31.4]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#121317" },
+    { shape: shapes[0], name: "Letters", colour: "#f1f1ec" },
+  ];
+}

@@ -1,0 +1,13 @@
+// The gear on the lifting servo's shaft, which raises the pen's rack. All sizes are in mm.
+function main(cad) {
+  // Twelve teeth on a wheel that turns about x.
+  const at = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+  const teeth = [...Array(12).keys()].flatMap((n) => {
+    const deg = n * 30;
+    return [at(6.6, deg - 9), at(8.6, deg - 4), at(8.6, deg + 4), at(6.6, deg + 9)];
+  });
+  const outline = teeth.slice(1).reduce((pen, point) => pen.lineTo(point), cad.draw(teeth[0]));
+  const gear = outline.close().sketchOnPlane("YZ").extrude(4.7).translate([-1.7, 128, 80]);
+  const hole = cad.makeBox([-2, 125.7, 77.7], [1.1, 130.3, 82.3]);
+  return [{ shape: gear.cut(hole), name: "Pinion", colour: "#f08a24" }];
+}

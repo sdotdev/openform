@@ -1,0 +1,51 @@
+{
+  "id": "cap-4-5-shape",
+  "name": "Divide cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-4-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-4-5-code"
+        },
+        "revision": "988c051db617871af6829ee75aed1750387c0f27378f7d90b7e87812ee7da191"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Divide cap/view.bin",
+        "bytes": 44304,
+        "sha256": "afcb4ae83efbd3dd8bdfb12fc1539bcef66aff0a0dca7ba50b3f4bb05c5e728a"
+      },
+      {
+        "path": "cad/Divide cap/part.solids.json",
+        "bytes": 71683,
+        "sha256": "eda2a3f2f532a737d469e3317fd17ff111c60ba0be60b2c36e23b4372a75ed05"
+      },
+      {
+        "path": "cad/Divide cap/shape.json",
+        "bytes": 1318,
+        "sha256": "c1704d7b75022e7d4eab56fdbf01bb24a885908a36d640111eb4dfb9799eaf65"
+      },
+      {
+        "path": "cad/Divide cap/part.step",
+        "bytes": 101895,
+        "sha256": "469d49ef757f30cd9bfe1aca9f767b90de87f467cb67663fec2774a2c16e7467"
+      }
+    ]
+  }
+}

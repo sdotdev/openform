@@ -1,0 +1,40 @@
+{
+  "title": "Close up and put on the caps",
+  "instruction": "Set the lid on the case, with no wire under its edge, and drive a screw into each corner. Glue the screen surround round the window, brand at the top. Press each cap onto its button, then press 7 × 6 = and see 42.",
+  "pieces": [
+    "bezel",
+    "cap-1-1",
+    "cap-1-2",
+    "cap-1-3",
+    "cap-1-4",
+    "cap-1-5",
+    "cap-2-1",
+    "cap-2-2",
+    "cap-2-3",
+    "cap-2-4",
+    "cap-2-5",
+    "cap-3-1",
+    "cap-3-2",
+    "cap-3-3",
+    "cap-3-4",
+    "cap-3-5",
+    "cap-4-1",
+    "cap-4-2",
+    "cap-4-3",
+    "cap-4-4",
+    "cap-4-5",
+    "cap-5-1",
+    "cap-5-2",
+    "cap-5-3",
+    "cap-5-4",
+    "cap-5-5",
+    "cap-6-1",
+    "cap-6-2",
+    "cap-6-3",
+    "cap-6-4",
+    "cap-6-5"
+  ],
+  "after": [
+    "17-sketch"
+  ]
+}

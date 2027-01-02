@@ -1,0 +1,29 @@
+{
+  "id": "cap-6-5-code",
+  "name": "Equals cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Equals cap/Equals cap.js",
+        "bytes": 745,
+        "sha256": "c7903761532fad9361abd4b11c2076507e44e0496b3df1ff52ec709485d7fce1"
+      },
+      {
+        "path": "cad/Equals cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

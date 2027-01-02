@@ -1,0 +1,51 @@
+{
+  "id": "cap-1-4-shape",
+  "name": "tan cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-1-4-code"
+        },
+        "revision": "4df7269718c9c8676402cf48959ff18322083b1e16c52e593c61df41458643f8"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/tan cap/view.bin",
+        "bytes": 49152,
+        "sha256": "bf605169ad215bc406b070845e43f513b9ddbf1275b2aa95752a7b68e8717305"
+      },
+      {
+        "path": "cad/tan cap/part.solids.json",
+        "bytes": 68255,
+        "sha256": "01f047e360efc88241078d7a6e7b98ed8e1dfe6933fc1066727f4d6d7f69bf8b"
+      },
+      {
+        "path": "cad/tan cap/shape.json",
+        "bytes": 1357,
+        "sha256": "3188b610b561b26addb11ab0b2049dfe2b933884e8e5df1ebe3759c134350a00"
+      },
+      {
+        "path": "cad/tan cap/part.step",
+        "bytes": 196350,
+        "sha256": "c520495d955d7ad786bfc53c8898224fb737322bcbec294a6f1a173d004b653c"
+      }
+    ]
+  }
+}

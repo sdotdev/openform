@@ -1,0 +1,9 @@
+{
+  "id": "paper-on-chassis",
+  "name": "Card on chassis",
+  "parent": "chassis",
+  "child": "paper",
+  "moves": {
+    "motion": "fixed"
+  }
+}
