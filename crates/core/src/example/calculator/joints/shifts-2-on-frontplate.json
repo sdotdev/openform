@@ -1,0 +1,9 @@
+{
+  "id": "shifts-2-on-frontplate",
+  "name": "Shift names, row 2 on frontplate",
+  "parent": "frontplate",
+  "child": "shifts-2",
+  "moves": {
+    "motion": "fixed"
+  }
+}

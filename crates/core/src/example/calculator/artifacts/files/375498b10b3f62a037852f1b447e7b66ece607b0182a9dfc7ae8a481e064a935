@@ -1,0 +1,32 @@
+// The cap of the Delete key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(15, -4).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [15, -4, 28]));
+  const dots = [
+    [11.15, -2.95, 12.55, -2.25],
+    [11.15, -3.65, 11.85, -2.95],
+    [12.55, -3.65, 13.25, -2.95],
+    [11.15, -4.35, 11.85, -3.65],
+    [12.55, -4.35, 13.25, -3.65],
+    [11.15, -5.05, 11.85, -4.35],
+    [12.55, -5.05, 13.25, -4.35],
+    [11.15, -5.75, 12.55, -5.05],
+    [13.95, -2.95, 16.05, -2.25],
+    [13.95, -3.65, 14.65, -2.95],
+    [13.95, -4.35, 16.05, -3.65],
+    [13.95, -5.05, 14.65, -4.35],
+    [13.95, -5.75, 16.05, -5.05],
+    [16.75, -2.95, 17.45, -2.25],
+    [16.75, -3.65, 17.45, -2.95],
+    [16.75, -4.35, 17.45, -3.65],
+    [16.75, -5.05, 17.45, -4.35],
+    [16.75, -5.75, 18.85, -5.05],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#e8731c" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

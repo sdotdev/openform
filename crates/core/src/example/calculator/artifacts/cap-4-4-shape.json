@@ -1,0 +1,51 @@
+{
+  "id": "cap-4-4-shape",
+  "name": "Times cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-4-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-4-4-code"
+        },
+        "revision": "e37affdcfda06e505de68571daafcc0a1416f4e8fb7d8a0c0beb9ab86d965841"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Times cap/view.bin",
+        "bytes": 45744,
+        "sha256": "2db154120da72069b03d099117eace746629ef002921284d45c36af9cdbdb7cc"
+      },
+      {
+        "path": "cad/Times cap/part.solids.json",
+        "bytes": 73192,
+        "sha256": "b62b0b10e54b9c8a63b444a54fce7373b6c368065c6e4d5a2ac8861c532f5310"
+      },
+      {
+        "path": "cad/Times cap/shape.json",
+        "bytes": 1301,
+        "sha256": "8ca77b12a473cb18d6fdaa0a7dcc650c3530c5d3b71370c6e7cf67d30139e3f4"
+      },
+      {
+        "path": "cad/Times cap/part.step",
+        "bytes": 132112,
+        "sha256": "1d45d8a3d693a2ef0da33619baf7029651b82ca5b64682af05f624bab20d72fa"
+      }
+    ]
+  }
+}

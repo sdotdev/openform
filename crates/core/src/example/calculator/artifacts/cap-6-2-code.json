@@ -1,0 +1,29 @@
+{
+  "id": "cap-6-2-code",
+  "name": "Point cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Point cap/Point cap.js",
+        "bytes": 712,
+        "sha256": "ecf129d9ea6d83f3dadb92fc7e7b5e39722137d61858957b2806931dce8f9b31"
+      },
+      {
+        "path": "cad/Point cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

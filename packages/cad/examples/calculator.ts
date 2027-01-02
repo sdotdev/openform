@@ -107,53 +107,129 @@ const DOTS: Record<string, string> = {
   "√": "11562",
   π: "07555",
 };
-const DOT = 0.6;
 
 // The boxes of some words with their middle at x, y: one box for each run of dots in a row.
-function letters(text: string, x: number, y: number): string[] {
+function letters(text: string, x: number, y: number, dot = 0.6): string[] {
   const chars = [...text];
-  const left = x - ((chars.length * 4 - 1) * DOT) / 2;
+  const left = x - ((chars.length * 4 - 1) * dot) / 2;
   return chars.flatMap((char, n) =>
     [...DOTS[char]!].flatMap((digit, row) => {
       const bits = Number(digit).toString(2).padStart(3, "0");
       return [...bits.matchAll(/1+/g)].map((run) => {
-        const x1 = left + (n * 4 + run.index) * DOT;
-        const y1 = y + (2.5 - row - 1) * DOT;
+        const x1 = left + (n * 4 + run.index) * dot;
+        const y1 = y + (2.5 - row - 1) * dot;
         const at = (v: number) => v.toFixed(2);
-        return `[${at(x1)}, ${at(y1)}, ${at(x1 + run[0].length * DOT)}, ${at(y1 + DOT)}]`;
+        return `[${at(x1)}, ${at(y1)}, ${at(x1 + run[0].length * dot)}, ${at(y1 + dot)}]`;
       });
     }),
   );
 }
 
-// The names are printed in a few pieces, as the solids of one piece may hold no more than about 1 MB.
-type Print = { id: string; name: string; colour: string; rows: number[]; shifted: boolean };
-const black = (id: string, name: string, rows: number[]) => ({ id, name, colour: "#17181c", rows, shifted: false });
-const orange = (id: string, name: string, rows: number[]) => ({ id, name, colour: "#a86b00", rows, shifted: true });
-const PRINTS: Print[] = [
-  black("names-top", "Key names, top", [0]),
-  black("names-middle", "Key names, middle", [1, 2]),
-  black("names-bottom", "Key names, bottom", [3, 4, 5]),
-  orange("shifts-top", "Shift names, top", [0]),
-  orange("shifts-second", "Shift names, second", [1]),
-];
-const words = ({ rows, shifted }: Print) =>
-  rows.flatMap((r) =>
-    KEYS[r]!.flatMap((key, c) => {
-      const text = key[shifted ? 2 : 1];
-      return text ? letters(text, ACROSS[c]!, DOWN[r]! + (shifted ? 5 : -5.4)) : [];
-    }),
-  );
+// The looks were drawn by openform's agent from photos of real calculators: a dark body, a black
+// surround for the screen, white number keys, dark pills for functions, orange DEL and AC.
+const outline = `// The calculator's outline, with its corners rounded more at the bottom.
+function outline(cad, inset) {
+  const L = -43 + inset, R = 43 - inset, B = -57 + inset, T = 65 - inset;
+  const t = 8 - inset, b = 10 - inset, k = Math.SQRT1_2;
+  return cad.draw([L + t, T])
+    .lineTo([R - t, T]).threePointsArcTo([R, T - t], [R - t + t * k, T - t + t * k])
+    .lineTo([R, B + b]).threePointsArcTo([R - b, B], [R - b + b * k, B + b - b * k])
+    .lineTo([L + b, B]).threePointsArcTo([L, B + b], [L + b - b * k, B + b - b * k])
+    .lineTo([L, T - t]).threePointsArcTo([L + t, T], [L + t - t * k, T - t + t * k])
+    .close();
+}
+const prism = (cad, inset, z0, z1) => outline(cad, inset).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
+`;
 
-const printed = (name: string, colour: string, boxes: string[]) => `// ${name}, raised 0.4 on the lid.
-function main(cad) {
-  const dots = [
+// Boxes of dots, raised 0.4 from z, joined in pairs, which is much quicker than one at a time.
+const raised = (boxes: string[], z: number) => `const dots = [
     ${boxes.join(",\n    ")},
   ];
-  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, ${LID}], [x2, y2, ${LID + 0.4}]));
-  // Joined in pairs, which is much quicker than one at a time.
-  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
-  return [{ shape: shapes[0], name: "${name}", colour: "${colour}" }];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, ${z}], [x2, y2, ${z + 0.4}]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());`;
+
+// What SHIFT does is printed on the lid, above its key.
+const PRINTS = [0, 1].map((r) => ({
+  id: `shifts-${r + 1}`,
+  name: `Shift names, row ${r + 1}`,
+  boxes: KEYS[r]!.flatMap(([, , text], c) => (text ? letters(text, ACROSS[c]!, DOWN[r]! + 5) : [])),
+}));
+
+const printed = ({ name, boxes }: (typeof PRINTS)[number]) => `// ${name}, raised 0.4 on the lid.
+function main(cad) {
+  ${raised(boxes, LID)}
+  return [{ shape: shapes[0], name: "${name}", colour: "#f0a030" }];
+}
+`;
+
+// One cap for each key: width, depth, corner, top, colour, its letters' colour and dot size.
+const KINDS = {
+  number: [12, 9.4, 3.4, 31.6, "#f1f1ec", "#17181c", 0.8],
+  delete: [12, 9.4, 3.4, 31.6, "#e8731c", "#17181c", 0.7],
+  function: [10.8, 6.4, 3.1, 31, "#121317", "#f1f1ec", 0.6],
+  shift: [11.4, 6.8, 3.3, 31.2, "#e6c43a", "#17181c", 0.5],
+} as const;
+const kind = (r: number, c: number): keyof typeof KINDS =>
+  r === 0 && c === 0 ? "shift" : r < 2 ? "function" : r === 2 && c > 2 ? "delete" : "number";
+const CAPS = KEYS.flatMap((row, r) =>
+  row.map(([name, text], c) => {
+    const [width, depth, corner, top, colour, ink, dot] = KINDS[kind(r, c)];
+    const [x, y] = [ACROSS[c]!, DOWN[r]!];
+    return {
+      id: `cap-${r + 1}-${c + 1}`,
+      key: `key-${r + 1}-${c + 1}`,
+      name: `${name} cap`,
+      code: `// The cap of the ${name} key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(${width}, ${depth}, ${corner}).translate(${x}, ${y}).sketchOnPlane("XY")
+    .extrude(${top} - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", ${top}))
+    .cut(cad.makeCylinder(1.85, 1.6, [${x}, ${y}, 28]));
+  ${raised(letters(text, x, y, dot), top)}
+  return [
+    { shape: cap, name: "Cap", colour: "${colour}" },
+    { shape: shapes[0], name: "Letters", colour: "${ink}" },
+  ];
+}
+`,
+    };
+  }),
+);
+
+const BEZEL = `// The surround of the screen, with the brand above it. All sizes are in mm.
+const FONT = {
+  o: ["....", "....", ".##.", "#..#", "#..#", "#..#", ".##.", "....", "...."],
+  p: ["....", "....", "###.", "#..#", "#..#", "#..#", "###.", "#...", "#..."],
+  e: ["....", "....", ".##.", "#..#", "####", "#...", ".###", "....", "...."],
+  n: ["....", "....", "###.", "#..#", "#..#", "#..#", "#..#", "....", "...."],
+  f: [".##", "#..", "###", "#..", "#..", "#..", "#..", "...", "..."],
+  r: ["...", "...", "#.#", "##.", "#..", "#..", "#..", "...", "..."],
+  m: [".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#", ".....", "....."],
+};
+function main(cad) {
+  const rounded = (w, h, r, y, z0, z1) =>
+    cad.drawRoundedRectangle(w, h, r).translate(0, y).sketchOnPlane("XY").extrude(z1 - z0).translateZ(z0);
+  let frame = rounded(66, 34, 5, 47, ${LID}, ${LID + 1.2}).fillet(0.6, (e) => e.inPlane("XY", ${LID + 1.2}));
+  frame = frame.cut(rounded(30, 22.4, 2, 44, ${LID - 1}, ${LID + 3}));
+  const trim = rounded(30, 22.4, 2, 44, ${LID}, ${LID + 1.4}).cut(rounded(28, 20.4, 1, 44, ${LID - 1}, ${LID + 3}));
+  const word = "openform", px = 0.8;
+  let x = -([...word].reduce((n, c) => n + FONT[c][0].length + 1, -1) * px) / 2;
+  let brand = null;
+  for (const c of word) {
+    // One box for each run of dots in a row, which keeps the file small.
+    FONT[c].forEach((row, j) => {
+      for (const run of row.matchAll(/#+/g)) {
+        const [a, b] = [x + run.index * px, x + (run.index + run[0].length) * px];
+        const d = cad.makeBox([a - 0.03, 63.1 - (j + 1) * px - 0.03, ${LID + 1}], [b + 0.03, 63.1 - j * px + 0.03, ${LID + 1.6}]);
+        brand = brand ? brand.fuse(d) : d;
+      }
+    });
+    x += (FONT[c][0].length + 1) * px;
+  }
+  return [
+    { shape: frame.cut(brand), name: "Surround", colour: "#0e0f12" },
+    { shape: trim, name: "Trim", colour: "#8a909a" },
+    { shape: brand, name: "Brand", colour: "#e4e7ec" },
+  ];
 }
 `;
 
@@ -591,7 +667,7 @@ const steps: NonNullable<Definition["steps"]> = [
   {
     slug: "print",
     title: "Print the case",
-    instruction: "Print the case, the lid, and the key names in their own colours.",
+    instruction: "Print the case, the lid, the screen surround and the key caps, each in its own colours.",
     pieces: ["chassis"],
   },
   {
@@ -645,10 +721,11 @@ const steps: NonNullable<Definition["steps"]> = [
     action: { do: "plug", into: "board" },
   },
   {
-    slug: "close",
-    title: "Close the case",
+    slug: "caps",
+    title: "Close up and put on the caps",
     instruction:
-      "Set the lid on the case, with no wire under its edge, and drive a screw into each corner. Press 7 × 6 = and see 42.",
+      "Set the lid on the case, with no wire under its edge, and drive a screw into each corner. Glue the screen surround round the window, brand at the top. Press each cap onto its button, then press 7 × 6 = and see 42.",
+    pieces: ["bezel", ...CAPS.map((cap) => cap.id)],
   },
 ];
 
@@ -685,15 +762,16 @@ This is an example that came with openform.`,
     name: "Case",
     code: `// A tray that holds the Uno, with a post in each corner for the lid's screws. All sizes are in
 // mm, z is up, and the screen is towards +y.
-function main(cad) {
+${outline}function main(cad) {
   const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
   // The slot in the top wall is for the USB cable.
-  let tray = box(-43, 43, -57, 65, 0, ${LID - 2}).cut(box(-40.5, 40.5, -54.5, 62.5, 3, ${LID - 1})).cut(box(4, 19, 61, 66, 3, 17));
+  let tray = prism(cad, 0, 0, ${LID - 2}).fillet(4, (e) => e.inPlane("XY", 0));
+  tray = tray.cut(prism(cad, 2.5, 3, ${LID - 1})).cut(box(4, 19, 59, 66, 3, 17));
   for (const [x, y] of ${corners}) {
-    const post = cad.makeCylinder(3.5, ${LID - 5}, [x, y, 3]).cut(cad.makeCylinder(1.1, 10, [x, y, ${LID - 10}]));
+    const post = cad.makeCylinder(3.5, ${LID - 5}, [x, y, 3]).intersect(prism(cad, 1, 0, ${LID})).cut(cad.makeCylinder(1.1, 10, [x, y, ${LID - 10}]));
     tray = tray.fuse(post);
   }
-  return tray;
+  return [{ shape: tray, name: "Case", colour: "#23252b" }];
 }
 `,
   },
@@ -702,9 +780,9 @@ function main(cad) {
       id: "frontplate",
       name: "Lid",
       code: `// The lid: a square hole for each key, and a window for the screen with its board's seat under it.
-function main(cad) {
+${outline}function main(cad) {
   const box = (x1, x2, y1, y2, z1, z2) => cad.makeBox([x1, y1, z1], [x2, y2, z2]);
-  let lid = box(-43, 43, -57, 65, ${LID - 2}, ${LID});
+  let lid = prism(cad, 0, ${LID - 2}, ${LID}).fillet(0.8, (e) => e.inPlane("XY", ${LID}));
   for (const y of [${DOWN.join(", ")}]) {
     for (const x of [${ACROSS.join(", ")}]) lid = lid.cut(box(x - 3.1, x + 3.1, y - 3.1, y + 3.1, ${LID - 3}, ${LID + 1}));
   }
@@ -714,15 +792,19 @@ function main(cad) {
     for (const y of [${SCREEN_Y - 12.03}, ${SCREEN_Y + 7.97}]) lid = lid.cut(cad.makeCylinder(1.1, 2.1, [x, y, ${LID - 2}]));
   }
   for (const [x, y] of ${corners}) lid = lid.cut(cad.makeCylinder(1.6, 4, [x, y, ${LID - 3}]));
-  return [{ shape: lid, name: "Lid", colour: "#d9d6cc" }];
+  return [{ shape: lid, name: "Lid", colour: "#353941" }];
 }
 `,
     },
-    ...PRINTS.map((p) => ({ id: p.id, name: p.name, code: printed(p.name, p.colour, words(p)) })),
+    { id: "bezel", name: "Screen surround", code: BEZEL },
+    ...PRINTS.map((p) => ({ id: p.id, name: p.name, code: printed(p) })),
+    ...CAPS.map(({ id, name, code }) => ({ id, name, code })),
   ],
-  on: Object.fromEntries(
-    [...PRINTS.map((p) => p.id), ...pieces.slice(1).map(([piece]) => piece)].map((p) => [p, "frontplate"]),
-  ),
+  on: Object.fromEntries([
+    ...["bezel", ...PRINTS.map((p) => p.id), ...pieces.slice(1).map(([piece]) => piece)].map((p) => [p, "frontplate"]),
+    // A cap goes down with its button, and a press on it presses the button.
+    ...CAPS.map((cap) => [cap.id, cap.key]),
+  ]),
   places: {
     screen: { power: [-3.81, 11.5, 0], ground: [-1.27, 11.5, 0], clock: [1.27, 11.5, 0], data: [3.81, 11.5, 0] },
   },

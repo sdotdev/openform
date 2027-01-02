@@ -1,0 +1,51 @@
+{
+  "id": "cap-6-2-shape",
+  "name": "Point cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-6-2-code"
+        },
+        "revision": "4e3c9b81445554df9dedad758b32a40e8be196db6300896a045e002022dea658"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Point cap/view.bin",
+        "bytes": 42864,
+        "sha256": "7cda0e8537d0bea96a6dad9ef9c23c1cf6771563a40c3fd23c32578134d4ac03"
+      },
+      {
+        "path": "cad/Point cap/part.solids.json",
+        "bytes": 70343,
+        "sha256": "43502009086020c8251c7e0760f55416aeaa531646afc9c890386fc771e42242"
+      },
+      {
+        "path": "cad/Point cap/shape.json",
+        "bytes": 1305,
+        "sha256": "7e7084cc86eeb8a8358d3ca72b075b096b2030108944cbc46c6e2be61509d29a"
+      },
+      {
+        "path": "cad/Point cap/part.step",
+        "bytes": 71871,
+        "sha256": "2f954a3f2e655e0883f02a09cc9d4eac691fd344f01aad2dbad87fb7cfb46eee"
+      }
+    ]
+  }
+}

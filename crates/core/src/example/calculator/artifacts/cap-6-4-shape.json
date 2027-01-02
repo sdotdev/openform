@@ -1,0 +1,51 @@
+{
+  "id": "cap-6-4-shape",
+  "name": "Ans cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-6-4-code"
+        },
+        "revision": "dc251bc78c39bc6c2652452e8fd63bdd942e0f0f256a707eca5444f173ffc32f"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Ans cap/view.bin",
+        "bytes": 48912,
+        "sha256": "c2823773c002e97ac5e7ecbdc273a9fee6fcc845045e23733e0aca7c3a1b1ac8"
+      },
+      {
+        "path": "cad/Ans cap/part.solids.json",
+        "bytes": 75287,
+        "sha256": "85cc5cfb412b1f3e1a18d866455b076b0d1b99b5fd0066fdda1f079842c64c1f"
+      },
+      {
+        "path": "cad/Ans cap/shape.json",
+        "bytes": 1303,
+        "sha256": "10a040a10984b0a1b6481aefaa7a8f13c509b89fb4558747bf63bdcd26a81b7a"
+      },
+      {
+        "path": "cad/Ans cap/part.step",
+        "bytes": 187715,
+        "sha256": "df6b186339e6e0c727454944e3c624e15993f5d692176b520a5cffd0c4fb95f0"
+      }
+    ]
+  }
+}

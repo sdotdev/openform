@@ -1,0 +1,51 @@
+{
+  "id": "cap-3-4-shape",
+  "name": "Delete cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-3-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-3-4-code"
+        },
+        "revision": "bd6e1cfc272acf345fa56fc3628ff3c3320148f93cc04b66c82550c5c9dab710"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Delete cap/view.bin",
+        "bytes": 47712,
+        "sha256": "758ac7d9d2a33295bb2eec9f78645943ddc4efdc71a6eb84d953c2a38ab72245"
+      },
+      {
+        "path": "cad/Delete cap/part.solids.json",
+        "bytes": 74290,
+        "sha256": "7652bc1c5e96a84a8a07069837001b3b8ea2998bc893f20d65341d9a5f0a5ed0"
+      },
+      {
+        "path": "cad/Delete cap/shape.json",
+        "bytes": 1301,
+        "sha256": "4d66c6a4732a1c742a8b89d5c8308147f16067e30b2643a9665c5e1416e686a3"
+      },
+      {
+        "path": "cad/Delete cap/part.step",
+        "bytes": 166740,
+        "sha256": "6edf7d2bc7d78d840649cfdf022f11a9a7d3478254edb89e5630f42dd1d4cbc1"
+      }
+    ]
+  }
+}

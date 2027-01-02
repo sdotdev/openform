@@ -20,6 +20,13 @@ export function controlOf(project: Project, instance: string): Control | undefin
   return CONTROLS[project.parts.find((p) => p.id === piece?.part_id)?.twin_model ?? ""];
 }
 
+/** What a press on this piece works: the push button that it is fixed to, such as under a cap, or itself. */
+export function workedBy(project: Project, instance: string): string {
+  const joint = project.joints.find((j) => j.child === instance && j.moves.motion === "fixed");
+  const kind = joint && controlOf(project, joint.parent);
+  return joint && (kind === "button" || kind === "key") ? joint.parent : instance;
+}
+
 const unit = (share: number) => Math.round(Math.min(1, Math.max(0, share)) * 20) / 20;
 
 /** Pixels of the mouse that push a stick to its end, and that turn a knob from end to end. */
@@ -81,6 +88,8 @@ export function grab(
   const sent: [number, number] = [0.5, 0.5];
   const from = reading?.kind === "dial" ? reading.share : reading?.kind === "endless_knob" ? reading.turns : 0.5;
   let turned = from;
+  const seconds = () => store.getState().frame?.seconds ?? 0;
+  const down = seconds();
   if (kind === "button" || kind === "key") press(store, id, true);
   if (kind === "slide")
     press(store, id, !((reading?.kind === "switch" || reading?.kind === "power") && reading.closed));
@@ -103,7 +112,13 @@ export function grab(
     },
     /** `cancelled` when the system took the pointer away: nothing was clicked. */
     end(cancelled = false) {
-      if (kind === "button" || kind === "key") press(store, id, false);
+      if (kind === "button" || kind === "key") {
+        // A click after a run has ended opens it again, which takes longer than the click. The
+        // press and the let go would then reach the program together, and it would see neither.
+        const short = 0.25 - (seconds() - down);
+        if (short > 0) after(store, short, () => press(store, id, false));
+        else press(store, id, false);
+      }
       if (kind !== "stick") return;
       // Its spring takes a stick back to the middle. One that was only clicked is pressed down.
       if (moved) push(store, id, 0.5);

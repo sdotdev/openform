@@ -1,0 +1,15 @@
+// The cap of the Minus key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(30, -30).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [30, -30, 28]));
+  const dots = [
+    [28.80, -30.40, 31.20, -29.60],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#f1f1ec" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

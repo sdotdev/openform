@@ -1,0 +1,51 @@
+{
+  "id": "cap-1-3-shape",
+  "name": "cos cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-1-3-code"
+        },
+        "revision": "22917b84085fe23a099842870271a6782315d97023a5f1102c983d78d65be472"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/cos cap/view.bin",
+        "bytes": 49824,
+        "sha256": "16a132b56663ee083028b967a77acb721e84eea551c2c2bf5f9843fde92b3e37"
+      },
+      {
+        "path": "cad/cos cap/part.solids.json",
+        "bytes": 71723,
+        "sha256": "be7a67c086202fd31e0d2fa0bd0afff8c620114198169e348affdee0b8f28102"
+      },
+      {
+        "path": "cad/cos cap/shape.json",
+        "bytes": 1362,
+        "sha256": "b1e6d0910f9e556d0bbebb909c093ed1e9c78f48e9cb9aaa99a78b2b44e72f97"
+      },
+      {
+        "path": "cad/cos cap/part.step",
+        "bytes": 212441,
+        "sha256": "83fbf58f3402d0adb668f09cd2352e24ca69eb308a7b37d8aae23073b9106dcc"
+      }
+    ]
+  }
+}

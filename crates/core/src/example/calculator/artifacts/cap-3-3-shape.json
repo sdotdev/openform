@@ -1,0 +1,51 @@
+{
+  "id": "cap-3-3-shape",
+  "name": "9 cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-3-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-3-3-code"
+        },
+        "revision": "db6b043de742e301bd2c9cdfe9b46481cb4c4e984926c61b74a2771cbf556f29"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/9 cap/view.bin",
+        "bytes": 44448,
+        "sha256": "3d188c1d618c7419e26e1e4ba43364469848d46862dd2d0a3a10af8dde9e3647"
+      },
+      {
+        "path": "cad/9 cap/part.solids.json",
+        "bytes": 73093,
+        "sha256": "698af0b22c230ba070ed553d2a1853483b01f039759cd84c27b42442ec269734"
+      },
+      {
+        "path": "cad/9 cap/shape.json",
+        "bytes": 1300,
+        "sha256": "1f5f94cfea7fb5ac2cba97a8195028887b18d3c83231d6010773e8142fe6ac87"
+      },
+      {
+        "path": "cad/9 cap/part.step",
+        "bytes": 100187,
+        "sha256": "c75fcb1f5047fb5e453a75334d077ec5bfe94ca4cedfcbd4dee6a25af5093a11"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+// The cap of the Open bracket key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(10.8, 6.4, 3.1).translate(-30, 9).sketchOnPlane("XY")
+    .extrude(31 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31))
+    .cut(cad.makeCylinder(1.85, 1.6, [-30, 9, 28]));
+  const dots = [
+    [-29.70, 9.90, -29.10, 10.50],
+    [-30.30, 9.30, -29.70, 9.90],
+    [-30.30, 8.70, -29.70, 9.30],
+    [-30.30, 8.10, -29.70, 8.70],
+    [-29.70, 7.50, -29.10, 8.10],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31], [x2, y2, 31.4]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#121317" },
+    { shape: shapes[0], name: "Letters", colour: "#f1f1ec" },
+  ];
+}

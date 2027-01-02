@@ -1,0 +1,29 @@
+{
+  "id": "bezel-code",
+  "name": "Screen surround, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "bezel"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Screen surround/Screen surround.js",
+        "bytes": 1860,
+        "sha256": "456cb07869809f5061d8e55684c3ffcb78881aed716a5b1bc454b6a545627d5b"
+      },
+      {
+        "path": "cad/Screen surround/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

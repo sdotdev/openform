@@ -20,7 +20,7 @@
     "geometry": {
       "volume": {
         "state": "known",
-        "number": 17237.4922197894,
+        "number": 17041.854194942014,
         "unit": "mm3",
         "evidence": {
           "supplied_by": "openform",
@@ -32,9 +32,9 @@
       "centre": {
         "state": "known",
         "at_mm": [
-          -1.2405986442867984e-13,
-          2.7476580704158637,
-          27.01214434249862
+          -1.4258756297733946e-13,
+          2.837522690436387,
+          27.009640573349316
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -46,14 +46,14 @@
       "volume_inertia": {
         "state": "known",
         "moments": [
-          21913125.591051668,
-          11664511.005137121,
-          33566289.577926815
+          21307377.85123202,
+          11356446.755083207,
+          32652645.96700974
         ],
         "products": [
-          0,
+          -2.2351741790771484e-8,
           7.450580596923828e-9,
-          8635.854199618101
+          8552.340478345752
         ],
         "evidence": {
           "supplied_by": "openform",
@@ -67,11 +67,11 @@
       {
         "mass": {
           "state": "known",
-          "number": 0.020042462417019125,
+          "number": 0.019796372901223366,
           "unit": "kg",
           "range": {
-            "low": 0.017632664883008027,
-            "high": 0.023526546385569044
+            "low": 0.0174161638427185,
+            "high": 0.02323767786792349
           },
           "evidence": {
             "supplied_by": "openform",
@@ -81,7 +81,7 @@
             "conditions": "Within 10% of PrusaSlicer 2.7.2 with a 0.4 mm nozzle for every shape tested at settings like these. The range also covers the density of PLA. Supports are not included. Printers differ, so weigh it once it is printed."
           }
         },
-        "made_for": "3b8d86358b08873b98fa1d6256e01eda"
+        "made_for": "dc752acd352a5a9d1af0473d01c889f3"
       }
     ]
   },

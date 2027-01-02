@@ -1,0 +1,20 @@
+{
+  "id": "cap-2-5",
+  "part_id": "cap-2-5",
+  "name": "log cap",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      0,
+      0,
+      0
+    ],
+    "turn": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "held": false
+}

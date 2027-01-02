@@ -1,0 +1,9 @@
+{
+  "id": "cap-1-4-on-key-1-4",
+  "name": "tan cap on key-1-4",
+  "parent": "key-1-4",
+  "child": "cap-1-4",
+  "moves": {
+    "motion": "fixed"
+  }
+}

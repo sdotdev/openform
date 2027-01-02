@@ -1,0 +1,51 @@
+{
+  "id": "cap-6-3-shape",
+  "name": "Negative cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-3"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-6-3-code"
+        },
+        "revision": "4dd8be3748a3ec228b74f1ecc628af66df175c8bbdf6356efe7b5d8e9aab940f"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Negative cap/view.bin",
+        "bytes": 47184,
+        "sha256": "571a5204f41c99d66a241bdab3af014c89c30791e4f1901b8e41efc17e933fce"
+      },
+      {
+        "path": "cad/Negative cap/part.solids.json",
+        "bytes": 72365,
+        "sha256": "f947330d5b60394953ede3ba60497121b77d1d640832483c5d3c02c82f475e08"
+      },
+      {
+        "path": "cad/Negative cap/shape.json",
+        "bytes": 1327,
+        "sha256": "0f9f44074158888f666eaded4a6c16b00c610b99d77cc9897796fb149f79725c"
+      },
+      {
+        "path": "cad/Negative cap/part.step",
+        "bytes": 162190,
+        "sha256": "e26e7250ef9ef5f639cea6a272600f3749ce364280af9b7123f382eded9647b9"
+      }
+    ]
+  }
+}

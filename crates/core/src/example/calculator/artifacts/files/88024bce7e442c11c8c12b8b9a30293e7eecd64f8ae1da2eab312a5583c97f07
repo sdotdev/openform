@@ -1,0 +1,33 @@
+// The cap of the Ans key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(15, -43).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [15, -43, 28]));
+  const dots = [
+    [10.60, -41.80, 13.00, -41.00],
+    [10.60, -42.60, 11.40, -41.80],
+    [12.20, -42.60, 13.00, -41.80],
+    [10.60, -43.40, 13.00, -42.60],
+    [10.60, -44.20, 11.40, -43.40],
+    [12.20, -44.20, 13.00, -43.40],
+    [10.60, -45.00, 11.40, -44.20],
+    [12.20, -45.00, 13.00, -44.20],
+    [13.80, -42.60, 15.40, -41.80],
+    [13.80, -43.40, 14.60, -42.60],
+    [15.40, -43.40, 16.20, -42.60],
+    [13.80, -44.20, 14.60, -43.40],
+    [15.40, -44.20, 16.20, -43.40],
+    [13.80, -45.00, 14.60, -44.20],
+    [15.40, -45.00, 16.20, -44.20],
+    [17.80, -42.60, 19.40, -41.80],
+    [17.00, -43.40, 18.60, -42.60],
+    [17.80, -44.20, 19.40, -43.40],
+    [17.00, -45.00, 19.40, -44.20],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#f1f1ec" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

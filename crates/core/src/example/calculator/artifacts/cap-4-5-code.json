@@ -1,0 +1,29 @@
+{
+  "id": "cap-4-5-code",
+  "name": "Divide cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-4-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Divide cap/Divide cap.js",
+        "bytes": 781,
+        "sha256": "26e55b22d8b36bb84115a951a016f7c981158a1149582f147f4f804eebaac029"
+      },
+      {
+        "path": "cad/Divide cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

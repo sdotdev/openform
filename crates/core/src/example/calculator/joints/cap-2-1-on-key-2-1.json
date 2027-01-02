@@ -1,0 +1,9 @@
+{
+  "id": "cap-2-1-on-key-2-1",
+  "name": "Open bracket cap on key-2-1",
+  "parent": "key-2-1",
+  "child": "cap-2-1",
+  "moves": {
+    "motion": "fixed"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "cap-5-5-code",
+  "name": "Minus cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-5-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Minus cap/Minus cap.js",
+        "bytes": 708,
+        "sha256": "f8eac6a62ffa7c837342f7c330951f59ae5f6cefc8621d18cf2e85059ed3e329"
+      },
+      {
+        "path": "cad/Minus cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+// The cap of the Clear key, with a socket for its button's plunger.
+function main(cad) {
+  const cap = cad.drawRoundedRectangle(12, 9.4, 3.4).translate(30, -4).sketchOnPlane("XY")
+    .extrude(31.6 - 28.5).translateZ(28.5).fillet(0.7, (e) => e.inPlane("XY", 31.6))
+    .cut(cad.makeCylinder(1.85, 1.6, [30, -4, 28]));
+  const dots = [
+    [27.55, -2.95, 29.65, -2.25],
+    [27.55, -3.65, 28.25, -2.95],
+    [28.95, -3.65, 29.65, -2.95],
+    [27.55, -4.35, 29.65, -3.65],
+    [27.55, -5.05, 28.25, -4.35],
+    [28.95, -5.05, 29.65, -4.35],
+    [27.55, -5.75, 28.25, -5.05],
+    [28.95, -5.75, 29.65, -5.05],
+    [30.35, -2.95, 32.45, -2.25],
+    [30.35, -3.65, 31.05, -2.95],
+    [30.35, -4.35, 31.05, -3.65],
+    [30.35, -5.05, 31.05, -4.35],
+    [30.35, -5.75, 32.45, -5.05],
+  ];
+  const shapes = dots.map(([x1, y1, x2, y2]) => cad.makeBox([x1, y1, 31.6], [x2, y2, 32]));
+  while (shapes.length > 1) shapes.splice(0, 2, shapes[0].fuse(shapes[1])), shapes.push(shapes.shift());
+  return [
+    { shape: cap, name: "Cap", colour: "#e8731c" },
+    { shape: shapes[0], name: "Letters", colour: "#17181c" },
+  ];
+}

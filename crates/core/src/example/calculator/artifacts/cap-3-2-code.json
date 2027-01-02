@@ -1,0 +1,29 @@
+{
+  "id": "cap-3-2-code",
+  "name": "8 cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-3-2"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/8 cap/8 cap.js",
+        "bytes": 920,
+        "sha256": "b1059c404111c19fc305049abd1eacdfaa75671598b1136e6fc42ded6d565809"
+      },
+      {
+        "path": "cad/8 cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

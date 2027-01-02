@@ -59,6 +59,8 @@ import { clearest, wireWays } from "./wire-path";
 export interface Piece {
   /** What a person works on it, if anything: that solid of its shape is drawn apart, to move it. */
   control?: Control | undefined;
+  /** The push button this is fixed to, and goes down with. */
+  rides?: string | undefined;
   id: string;
   solids: Solid[];
   /** Its true surface as triangles, drawn in place of the solids. */
@@ -189,6 +191,7 @@ const first = <T>(one: T | T[]): T => (Array.isArray(one) ? (one[0] as T) : one)
 const same = (a: Piece, b: Piece | undefined) =>
   a.id === b?.id &&
   a.control === b.control &&
+  a.rides === b.rides &&
   a.colour === b.colour &&
   a.tone === b.tone &&
   a.bought === b.bought &&
@@ -457,6 +460,7 @@ export class View {
       );
       group.userData.material = own ?? material;
       group.userData.control = piece.control;
+      group.userData.rides = piece.rides;
       for (const { surface, edges, pivot } of drawn) {
         const both = [new Mesh(surface, group.userData.material), new LineSegments(edges, this.#edge)];
         if (pivot) for (const one of both) one.userData.pivot = new Vector3(...pivot);
@@ -580,6 +584,14 @@ export class View {
   work(readings: Frame["readings"] | undefined) {
     const seen: string[] = [];
     for (const [id, group] of this.#pieces) {
+      const rides = group.userData.rides as string | undefined;
+      if (rides) {
+        const under = readings?.[rides as keyof object] as Frame["readings"][keyof Frame["readings"]] | undefined;
+        const deep = this.#pieces.get(rides)?.userData.control === "key" ? -2 : -0.5;
+        const down = under?.kind === "switch" && under.closed ? deep : 0;
+        for (const child of group.children) child.position.z = down;
+        continue;
+      }
       const control = group.userData.control as Control | undefined;
       if (!control) continue;
       const turn = new Quaternion();

@@ -1,0 +1,29 @@
+{
+  "id": "cap-6-4-code",
+  "name": "Ans cap, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-6-4"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Ans cap/Ans cap.js",
+        "bytes": 1354,
+        "sha256": "88024bce7e442c11c8c12b8b9a30293e7eecd64f8ae1da2eab312a5583c97f07"
+      },
+      {
+        "path": "cad/Ans cap/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}

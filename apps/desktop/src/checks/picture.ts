@@ -8,6 +8,8 @@ export type View = Pick<Made["view"], "positions" | "triangles"> & {
   marks?: Uint8Array | undefined;
   /** Takes the half that is towards the viewer away, to show the inside. */
   cut?: Cut | undefined;
+  /** The colours that the code gave the shape, for runs of triangles in order. One with none takes its mark's. */
+  colours?: Made["view"]["colours"] | undefined;
   /** A name for each mark, written under the picture. */
   legend?: string[] | undefined;
 };
@@ -67,7 +69,7 @@ function plane(corners: Vector[], { across, at }: Cut) {
 }
 
 /** RGBA of the four sides in two rows, all at one scale. */
-export function draw({ positions, triangles, marks, cut }: View) {
+export function draw({ positions, triangles, marks, colours, cut }: View) {
   if (triangles.length / 3 > MOST_TRIANGLES) throw new Error("the shape has too many faces to draw.");
   let tries = 0;
   const width = 2 * SIDE;
@@ -77,6 +79,11 @@ export function draw({ positions, triangles, marks, cut }: View) {
     corners.push([positions[3 * i] as number, positions[3 * i + 1] as number, positions[3 * i + 2] as number]);
   }
   const through = cut && plane(corners, cut);
+  const own = (colours ?? []).flatMap(({ triangles: count, colour }) =>
+    Array<Vector | undefined>(count).fill(
+      colour ? ([1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16) / 255) as Vector) : undefined,
+    ),
+  );
   const seen = SIDES.map(({ right, up, towards }) => {
     const points = corners.map((p): Vector => [dot(p, right), dot(p, up), dot(p, towards)]);
     let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -106,8 +113,11 @@ export function draw({ positions, triangles, marks, cut }: View) {
       const v: Vector = [c[0] - a[0], a[1] - c[1], c[2] - a[2]];
       const out: Vector = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       const facing = Math.abs(out[2]) / (Math.hypot(...out) || 1);
-      const light = 70 + 150 * facing;
-      const tint = through && out[2] < 0 ? INSIDE : (PALETTE[(marks?.[t / 3] ?? 0) % PALETTE.length] as Vector);
+      const inside = through && out[2] < 0;
+      const given = !inside && own[t / 3];
+      // A given colour stays close to itself, and a dark one still shows its faces.
+      const light = given ? 190 + 80 * facing : 70 + 150 * facing;
+      const tint = inside ? INSIDE : given || (PALETTE[(marks?.[t / 3] ?? 0) % PALETTE.length] as Vector);
       // Where each corner is on the cut's axis, less the place of the cut.
       const past = through && [0, 1, 2].map((n) => (corners[t + n] as Vector)[through.axis] - through.place);
       const from = (i: 0 | 1) => Math.max(0, Math.floor(Math.min(a[i], b[i], c[i])));
@@ -130,9 +140,10 @@ export function draw({ positions, triangles, marks, cut }: View) {
           if (z <= (depth[y * SIDE + x] as number)) continue;
           depth[y * SIDE + x] = z;
           const at = ((top + y) * width + left + x) * 4;
-          pixels[at] = light * tint[0];
-          pixels[at + 1] = light * tint[1];
-          pixels[at + 2] = light * tint[2];
+          const lift = given ? 30 * facing : 0;
+          pixels[at] = light * tint[0] + lift;
+          pixels[at + 1] = light * tint[1] + lift;
+          pixels[at + 2] = light * tint[2] + lift;
         }
       }
     }

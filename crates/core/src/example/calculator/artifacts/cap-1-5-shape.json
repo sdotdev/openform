@@ -1,0 +1,51 @@
+{
+  "id": "cap-1-5-shape",
+  "name": "Power cap, the shape",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "cap-1-5"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [
+      {
+        "source": {
+          "from": "artifact",
+          "artifact_id": "cap-1-5-code"
+        },
+        "revision": "33d69c5ad5fead48ea52f30ef8b0359884c0635b73cdce21df564bb73b11276e"
+      }
+    ],
+    "tool": {
+      "name": "openform CAD",
+      "version": "1"
+    },
+    "files": [
+      {
+        "path": "cad/Power cap/view.bin",
+        "bytes": 44304,
+        "sha256": "748c7b645c84a11acdea76b78702d7e27aa181ea260d5fb2a4052b25464a22a5"
+      },
+      {
+        "path": "cad/Power cap/part.solids.json",
+        "bytes": 68084,
+        "sha256": "0a956b7f53c60b5814f319b929ffa1d73900bacd6e47c8d8431ea66c7283e696"
+      },
+      {
+        "path": "cad/Power cap/shape.json",
+        "bytes": 1358,
+        "sha256": "1546e6712073a23152f2a945b2b75af96ab994712e1698ddc7f764ab502e520b"
+      },
+      {
+        "path": "cad/Power cap/part.step",
+        "bytes": 101833,
+        "sha256": "8c07ba36a0375c38e769382731c5908e9e890c37ff81fc838c5c4a3eab547240"
+      }
+    ]
+  }
+}
