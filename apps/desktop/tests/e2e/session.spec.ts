@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { BRIEFING } from "../../src/guide/briefing";
 import { start } from "./chat";
+import { choose } from "./choose";
 import { usual } from "./fake-connections";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
@@ -694,10 +695,10 @@ test("each session keeps its own typed text", async ({ page }) => {
   await box.fill("For the first");
   await ready("ses-2");
   await askedIn("ses-2", "t2");
-  await page.getByRole("combobox", { name: "Chat" }).selectOption({ value: "ses-2" });
+  await choose(page.getByRole("combobox", { name: "Chat" }), { value: "ses-2" });
   await expect(box).toHaveValue("");
   await box.fill("For the second");
-  await page.getByRole("combobox", { name: "Chat" }).selectOption({ value: "ses-1" });
+  await choose(page.getByRole("combobox", { name: "Chat" }), { value: "ses-1" });
   await expect(box).toHaveValue("For the first");
 });
 

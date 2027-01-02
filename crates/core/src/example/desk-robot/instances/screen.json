@@ -1,0 +1,20 @@
+{
+  "id": "screen",
+  "part_id": "screen",
+  "name": "Screen for the eyes",
+  "place": {
+    "state": "known",
+    "at_mm": [
+      10.9,
+      20,
+      87
+    ],
+    "turn": [
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "held": false
+}

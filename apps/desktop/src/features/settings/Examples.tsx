@@ -10,6 +10,7 @@ const ALL = [
   ["rocket", "Rocket", "A rocket that lifts off."],
   ["car", "Car", "A small car."],
   ["flower", "Flower", "A flower that looks up to the sun."],
+  ["desk-robot", "AI desk robot", "A small robot that listens, looks and talks back."],
   ["desk-arm-fixed", "Desk arm", "A small arm that turns up while you hold a button."],
   ["every-part", "Every part", "Every electrical part openform knows, side by side."],
 ] as const;

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { choose as pick } from "./choose";
 import { type Core, fakeCore, sent } from "./fake-core";
 import { tab } from "./panel";
 
@@ -87,7 +88,7 @@ test("an STL file: its unit is asked, and it becomes a part with a size, a weigh
   await expect(lid).toContainText("400 × 200 × 50 mm, 4,000 cm³", { timeout: 20_000 });
   await expect(lid).toContainText("Weight not known. Choose what it is made of below.");
   await expect(lid).not.toContainText("Contact not to be trusted");
-  await lid.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await pick(lid.getByLabel("Made of"), { label: "Aluminium 6061" });
   await expect(lid).toContainText("10900 g (10800 to 10900)");
   await lid.getByText("Where this weight comes from").click();
   await expect(lid).toContainText("Source: Its volume times the density of Aluminium");
@@ -241,7 +242,7 @@ test("a second part stands beside the first, a newer file replaces one, and one 
   ]);
 
   const second = part(page, "lid 2");
-  await second.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await pick(second.getByLabel("Made of"), { label: "Aluminium 6061" });
   await expect(second).toContainText(/2\.7\d? g/);
   await second.locator("input[type=file]").setInputFiles({ name: "new.stl", mimeType: "", buffer: box(20, 10, 10) });
   await page.getByLabel("Millimetres").check();
@@ -266,10 +267,10 @@ test("a second part stands beside the first, a newer file replaces one, and one 
   ]);
 
   // A material that the project has is not written again, and filament counts as printed.
-  await part(page, "lid").getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await pick(part(page, "lid").getByLabel("Made of"), { label: "Aluminium 6061" });
   await expect(part(page, "lid")).toContainText(/10\.\d g/);
   expect((await last()).edits.map((e) => e.record?.record)).toEqual(["part"]);
-  await part(page, "lid").getByLabel("Made of").selectOption({ label: "PLA" });
+  await pick(part(page, "lid").getByLabel("Made of"), { label: "PLA" });
   // The print's estimated weight is written afterwards, so look for the write that brought the material.
   const added = async () =>
     (await sent(page, "change_project"))
@@ -281,7 +282,7 @@ test("a second part stands beside the first, a newer file replaces one, and one 
   // The same choice stands beside the part in the Materials view, with the whole library.
   await tab(page, "Materials");
   const row = page.getByRole("list", { name: "Parts and their materials" }).getByRole("listitem");
-  await row.filter({ hasText: "lid" }).getByLabel("Made of").selectOption({ label: "Aluminium 7075" });
+  await pick(row.filter({ hasText: "lid" }).getByLabel("Made of"), { label: "Aluminium 7075" });
   await expect.poll(async () => (await last()).edits[0]?.record?.value).toMatchObject({ name: "Aluminium 7075" });
 });
 
@@ -320,7 +321,7 @@ test("the same shapes are drawn once: after another save the view stays as the u
   await expect(part(page, "lid")).toContainText("40 × 20 × 5 mm");
   const canvas = page.locator("#panel-view3d canvas");
   const shown = () => canvas.evaluate((c: HTMLCanvasElement) => Number(c.dataset.shown));
-  await part(page, "lid").getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await pick(part(page, "lid").getByLabel("Made of"), { label: "Aluminium 6061" });
   await expect(part(page, "lid")).toContainText("Where this weight comes from");
   await tab(page, "Model");
   await expect(page.locator("#panel-view3d")).toContainText("40 mm wide");
@@ -354,7 +355,7 @@ test("a weight that could not follow the new shape says so, and is put right", a
   await open(page);
   await add(page, "lid.stl", box(10, 10, 10));
   const lid = part(page, "lid");
-  await lid.getByLabel("Made of").selectOption({ label: "Aluminium 6061" });
+  await pick(lid.getByLabel("Made of"), { label: "Aluminium 6061" });
   await expect(lid).toContainText(/2\.7\d? g/);
   await page.evaluate(() => Object.assign(window, { refuseChange: true }));
   await lid.locator("input[type=file]").setInputFiles({ name: "new.stl", mimeType: "", buffer: box(20, 10, 10) });

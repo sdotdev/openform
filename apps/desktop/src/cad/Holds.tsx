@@ -1,7 +1,9 @@
 // What holds a piece, how it moves on that, and which motor drives it.
+
 import type { Instance } from "@openform/contracts";
 import { type Frame, posesAt } from "@openform/twin";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useProject } from "../context";
 import type { Save } from "./ByHand";
@@ -23,7 +25,7 @@ import {
 } from "./holding";
 import { upOf } from "./place";
 
-const select = "h-8 max-w-72 rounded-lg border border-input bg-background px-2";
+const select = "h-8 max-w-72";
 
 export function Holds({
   piece,
@@ -96,7 +98,7 @@ export function Holds({
           <legend className="sr-only">What holds {piece.name}</legend>
           <Row>
             <Field id={`${id}-by`} label="Held by">
-              <select
+              <Choose
                 id={`${id}-by`}
                 className={select}
                 value={draft.by}
@@ -109,11 +111,11 @@ export function Holds({
                     {i.name}
                   </option>
                 ))}
-              </select>
+              </Choose>
             </Field>
             {draft.by !== "" && draft.by !== OUTSIDE && (
               <Field id={`${id}-how`} label="How">
-                <select
+                <Choose
                   id={`${id}-how`}
                   className={select}
                   value={draft.how}
@@ -122,7 +124,7 @@ export function Holds({
                   <option value="fixed">Screwed or glued to it</option>
                   <option value="turns">Turns on it</option>
                   <option value="slides">Slides along it</option>
-                </select>
+                </Choose>
               </Field>
             )}
           </Row>
@@ -133,7 +135,7 @@ export function Holds({
                   id={`${id}-along`}
                   label={draft.how === "turns" ? "About a line that goes" : "Along a line that goes"}
                 >
-                  <select
+                  <Choose
                     id={`${id}-along`}
                     className={select}
                     value={draft.along}
@@ -148,7 +150,7 @@ export function Holds({
                       </option>
                     ))}
                     {saved.along === AS_IT_IS && <option value={AS_IT_IS}>as it is now</option>}
-                  </select>
+                  </Choose>
                 </Field>
                 <label className="flex min-h-8 items-center gap-2 self-end">
                   <input type="checkbox" checked={draft.other} onChange={(e) => change({ other: e.target.checked })} />
@@ -169,7 +171,7 @@ export function Holds({
               )}
               <Row>
                 <Field id={`${id}-motor`} label="Driven by">
-                  <select
+                  <Choose
                     id={`${id}-motor`}
                     className={select}
                     value={draft.motor}
@@ -181,7 +183,7 @@ export function Holds({
                         {i.name}
                       </option>
                     ))}
-                  </select>
+                  </Choose>
                 </Field>
                 {draft.motor && (
                   <>

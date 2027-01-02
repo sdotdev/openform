@@ -7,6 +7,10 @@ import { visible } from "../sessions/visible";
 type Screen = Extract<Reading, { kind: "pixels" | "colours" }>;
 
 /** What each dot is, in red, green, blue and how much one sees of it. */
+export function picture(screen: Screen): ImageData {
+  return new ImageData(drawn(screen), screen.width, screen.height);
+}
+
 function drawn(screen: Screen): ImageDataArray {
   const { width, height } = screen;
   if (screen.kind === "colours") return new Uint8ClampedArray(screen.rgba);
@@ -30,7 +34,7 @@ export function Shown({ name, screen }: { name: string; screen: Screen }) {
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
     if (!context || width === 0 || height === 0) return;
-    context.putImageData(new ImageData(drawn(screen), width, height), 0, 0);
+    context.putImageData(picture(screen), 0, 0);
   }, [width, height, screen]);
   return (
     <canvas

@@ -38,7 +38,10 @@ export function controlsOf(page: string): Control[] {
 
 /** A key pressed while someone writes is theirs. */
 const writing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
+    target.closest("[role=combobox], [role=listbox]") !== null);
 
 /** A joystick of such a page. `keys` work it: up, left, down, right. Each push sends a letter, and `rest` lets go. */
 export type Stick = {
@@ -118,7 +121,11 @@ function Joystick({
       const card = pad.current?.closest("[role=toolbar]");
       if (e.ctrlKey || e.metaKey || e.altKey || !card?.checkVisibility()) return;
       // Keys typed into a box are text. Arrows are also how a keyboard user moves along what they are on.
-      if (to.isContentEditable || to.closest("input, textarea, select, [role=slider], [role=menu]")) return;
+      if (
+        to.isContentEditable ||
+        to.closest("input, textarea, select, [role=slider], [role=menu], [role=combobox], [role=listbox]")
+      )
+        return;
       if (name.startsWith("arrow") && tabbed && to.matches(":focus-visible")) return;
       e.stopPropagation();
       e.preventDefault();

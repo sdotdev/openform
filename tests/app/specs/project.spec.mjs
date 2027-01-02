@@ -56,7 +56,7 @@ describe("a project", () => {
     const open = $('section[aria-label="Open file"]');
     await $('nav[aria-label="Project files"]').$("button*=notes.txt").click();
     await open.$("button=Edit").click();
-    await open.$("button=Edit it myself").click();
+    await $("button=Edit it myself").click();
     // Inside the editor's shadow root.
     const text = $(">>>.cm-content");
     // The editor's own styles are let in by the page's rules. Without them this is "normal".

@@ -14,6 +14,7 @@ import {
   Label,
   Textarea,
 } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useId, useRef, useState } from "react";
 import { useKept } from "../kept";
 import { Problem } from "../Problem";
@@ -134,7 +135,7 @@ export function AddTask({
           </div>
           <div className="grid gap-1">
             <Label htmlFor={work}>Kind of work</Label>
-            <select
+            <Choose
               id={work}
               className={select}
               value={form.work}
@@ -149,7 +150,7 @@ export function AddTask({
                     {words}
                   </option>
                 ))}
-            </select>
+            </Choose>
           </div>
           <div className="grid gap-1">
             <Label htmlFor={done}>It is done when (one condition on each line)</Label>

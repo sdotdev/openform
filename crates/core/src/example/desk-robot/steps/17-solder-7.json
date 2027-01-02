@@ -1,0 +1,20 @@
+{
+  "title": "Solder the green wire to the screen for the eyes",
+  "instruction": "Take the green wire for the Uno. Slide heat-shrink on, solder it to the SCL leg of the screen for the eyes, and shrink the tube over the joint.",
+  "action": {
+    "do": "solder",
+    "at": "screen"
+  },
+  "tools": [
+    "Soldering iron",
+    "Solder",
+    "Heat-shrink tube"
+  ],
+  "check": "A gentle pull does not move the wire.",
+  "wires": [
+    "screen-clock-to-board-a5"
+  ],
+  "after": [
+    "16-solder-6"
+  ]
+}

@@ -14,6 +14,7 @@ import { madeFor } from "../../materials/src/mass.ts";
 import { DEFAULT_PRINT } from "../../materials/src/print.ts";
 import { car } from "../examples/car.ts";
 import { lamp } from "../examples/desk-lamp.ts";
+import { deskRobot } from "../examples/desk-robot.ts";
 import { everyPart } from "../examples/every-part.ts";
 import { flower } from "../examples/flower.ts";
 import { robotArm } from "../examples/robot-arm.ts";
@@ -92,6 +93,8 @@ export type Definition = {
   sketch?: string;
   // One thing is pressed, or the inputs are given one by one, or neither: it goes by itself.
   run?: { name: string; seconds: number; press?: string; inputs?: unknown[] };
+  /** A page of its own for app/index.html, by its path in the repository, in place of the plain one. */
+  page?: string;
   // Its web page in app/, one button for each letter that the sketch reads from the serial port.
   app?: [label: string, send: string, hold?: { release?: string; keys?: string }][];
   // Joysticks of that page, worked by the mouse or by four keys (up, left, down, right). Each
@@ -348,7 +351,7 @@ async function write(made: Definition, client: CadClient) {
           : "",
       )
       .replace("{{buttons}}", buttons.join("\n    "));
-    put("app/index.html", filled);
+    put("app/index.html", made.page ? readFileSync(join(ROOT, made.page), "utf8") : filled);
   }
   put("brand.json", { format: 1, name: made.name, ...made.brand, gap_mm: 4, card_um: 500 });
   put("dossier.json", {
@@ -543,7 +546,7 @@ test.runIf(process.env.MAKE_EXAMPLES)(
   async () => {
     const client = new CadClient(() => thread());
     try {
-      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart].filter(
+      for (const made of [cat, car, lamp, rocket, flower, robotArm, everyPart, deskRobot].filter(
         (m) => !process.env.ONLY || m.key === process.env.ONLY,
       ))
         await write(made, client);

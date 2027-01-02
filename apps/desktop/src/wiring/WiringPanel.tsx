@@ -4,6 +4,7 @@
 import type { CommandError, PinAt, Wire } from "@openform/contracts";
 import { checkWires } from "@openform/twin";
 import { Button, Status } from "@openform/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../buying/edit";
 import { useProject } from "../context";
@@ -421,41 +422,56 @@ export function Wiring() {
         <h2 id="wiring-nets" className="font-medium">
           What is joined
         </h2>
-        <ul className="mt-1 max-w-2xl divide-y">
+        <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-x-4">
           {nets.map((n) => {
             const all = n.wires.map((w) => looks.get(w.id) as Look);
             const each = all.filter((look, i) => all.findIndex((l) => l.words === look.words) === i);
             const on = net === n;
             return (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setPicked(on ? undefined : { net: n.id })}
-                  className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+              <li key={n.id} className="grid border-b">
+                <Popover
+                  open={on && !above && mayChange}
+                  onOpenChange={(open, event) => {
+                    // The row's own press says which one is picked. This puts it away from anywhere else.
+                    if (!open && event.reason !== "trigger-press") setPicked(undefined);
+                  }}
                 >
-                  <span className="grid shrink-0 gap-1.5">
-                    {each.map((look) => (
-                      <Swatch key={look.words} look={look} />
-                    ))}
-                  </span>
-                  <span className="grid min-w-0 gap-1 break-words">
-                    <span>
-                      <span className="font-medium">{n.name}</span>{" "}
-                      <span className="text-xs text-muted-foreground">{each.map((look) => look.words).join(", ")}</span>
+                  <PopoverTrigger
+                    aria-pressed={on}
+                    onClick={() => setPicked(on ? undefined : { net: n.id })}
+                    className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent ${on ? "bg-accent" : ""}`}
+                  >
+                    <span className="grid shrink-0 gap-1.5">
+                      {each.map((look) => (
+                        <Swatch key={look.words} look={look} />
+                      ))}
                     </span>
-                    <span className="flex flex-wrap gap-1 text-xs">
-                      {counted(n.pins.filter((p) => !p.inside).map((p) => `${p.piece.name} ${p.pin.label}`)).map(
-                        ([name, times]) => (
-                          <span key={name} className="rounded border px-1.5 py-0.5">
-                            {times > 1 ? `${name} ×${times}` : name}{" "}
-                          </span>
-                        ),
-                      )}
+                    <span className="grid min-w-0 gap-1 break-words">
+                      <span>
+                        <span className="font-medium">{n.name}</span>{" "}
+                        <span className="text-xs text-muted-foreground">
+                          {each.map((look) => look.words).join(", ")}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap gap-1 text-xs">
+                        {counted(n.pins.filter((p) => !p.inside).map((p) => `${p.piece.name} ${p.pin.label}`)).map(
+                          ([name, times]) => (
+                            <span key={name} className="rounded border px-1.5 py-0.5">
+                              {times > 1 ? `${name} ×${times}` : name}{" "}
+                            </span>
+                          ),
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </button>
-                {on && !above && mayChange && <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    aria-label={`Wires of ${n.name}`}
+                    className="max-h-(--available-height) w-96 max-w-(--available-width) overflow-auto"
+                  >
+                    <WiresOf wires={n.wires} nameOf={nameOf} save={save} take={take} />
+                  </PopoverContent>
+                </Popover>
               </li>
             );
           })}

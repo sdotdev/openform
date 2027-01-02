@@ -1,6 +1,7 @@
 import type { Size } from "@openform/cad";
 import type { Part } from "@openform/contracts";
 import { Button, Input, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useEffect, useId, useState } from "react";
 import type { Cad } from "./store";
 import type { TestPrint as Record } from "./test-print";
@@ -60,18 +61,13 @@ export function TestPrint({ part, sizes, cad }: { part: Part; sizes: Size[]; cad
         <div className="flex flex-wrap items-end gap-2">
           <div className="grid gap-1">
             <Label htmlFor={`${id}-size`}>Size</Label>
-            <select
-              id={`${id}-size`}
-              className="h-9 rounded-md border bg-background px-2"
-              value={size.id}
-              onChange={(e) => setChosen(e.target.value)}
-            >
+            <Choose id={`${id}-size`} className="h-9" value={size.id} onChange={(e) => setChosen(e.target.value)}>
               {mm.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label} (drawn at {s.value} mm)
                 </option>
               ))}
-            </select>
+            </Choose>
           </div>
           <div className="grid gap-1">
             <Label htmlFor={`${id}-got`}>Measured, mm</Label>

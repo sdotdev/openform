@@ -68,7 +68,7 @@ test("a wire is handed over, and what the agent made of it is said beside the wi
     .getByRole("button", { name: /Resistor A/ })
     .first()
     .click();
-  const ask = panel.getByRole("button", { name: /^Ask OpenCode to change it: the wire from Uno .* to Resistor/ });
+  const ask = page.getByRole("button", { name: /^Ask OpenCode to change it: the wire from Uno .* to Resistor/ });
   await ask.press("Enter");
   await expect(request(page)).toBeFocused();
   await expect(request(page)).toHaveValue(/This is about the wire from .*wires\/light-power\.json, .*What I want: $/s);

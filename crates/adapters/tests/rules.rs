@@ -30,6 +30,14 @@ fn codex_session() -> Value {
     })
 }
 
+/// What Codex answers in "Auto".
+fn codex_auto_session() -> Value {
+    let mut session = codex_session();
+    session["approvalPolicy"] = json!("on-request");
+    session["approvalsReviewer"] = json!("auto_review");
+    session
+}
+
 fn open() -> Open {
     Open {
         folder: "/w".into(),
@@ -3537,7 +3545,7 @@ fn auto_lets_an_ordinary_command_go() {
             ..open()
         };
         let mut talk = Talk::begin(CODEX, open);
-        talk.reply("thread/start", &codex_session());
+        talk.reply("thread/start", &codex_auto_session());
         talk.prompt("t1");
         let asked = talk.asks("t1", "c1", "q1", &json!({ "command": command }));
         assert!(!asked.iter().any(|o| matches!(o, Output::Judge { .. })));
@@ -3557,7 +3565,7 @@ fn auto_asks_before_a_password_is_written_over() {
         ..open()
     };
     let mut talk = Talk::begin(CODEX, open);
-    talk.reply("thread/start", &codex_session());
+    talk.reply("thread/start", &codex_auto_session());
     talk.prompt("t1");
     let change = json!([{ "path": path, "kind": { "type": "update" },
         "diff": "@@ -1 +1 @@\n-password=hunter2\n+x\n" }]);
@@ -3568,4 +3576,69 @@ fn auto_asks_before_a_password_is_written_over() {
     let asked = talk.hear(&json!({ "id": "q1", "method": method, "params": params }));
     assert!(question(&asked).unwrap().details.why_asked.is_some());
     assert!(!asked.iter().any(|o| matches!(o, Output::Send(_))));
+}
+
+/// In Auto the program's own reviewer decides, so what runs without asking
+/// openform is not something gone wrong (record 0060).
+#[test]
+fn in_auto_a_program_may_run_a_command_without_asking() {
+    for every_change in [false, true] {
+        let open = Open {
+            every_change,
+            ..open()
+        };
+        let mut talk = Talk::begin(CODEX, open);
+        let sent = talk
+            .sent()
+            .rfind(|m| m["method"] == "thread/start")
+            .unwrap();
+        let session = match every_change {
+            true => codex_session(),
+            false => codex_auto_session(),
+        };
+        assert_eq!(sent["params"]["approvalPolicy"], session["approvalPolicy"]);
+        talk.reply("thread/start", &session);
+        talk.prompt("t1");
+        let item = json!({ "type": "commandExecution", "id": "c1", "command": "python x.py",
+            "status": "completed" });
+        let done = talk.codex("t1", "item/completed", json!({ "item": item }));
+        assert_eq!(ended_program(&done), every_change);
+    }
+}
+
+#[test]
+fn in_auto_claude_uses_its_own_auto_mode() {
+    let mode = |now: &str| json!({ "configOptions": [{ "id": "mode", "currentValue": now }] });
+    // The middle one lists "auto" and the model has none.
+    for (listed, asked, got) in [
+        (true, "auto", "auto"),
+        (true, "auto", "acceptEdits"),
+        (false, "default", "default"),
+    ] {
+        let open = Open {
+            every_change: false,
+            ..open()
+        };
+        let mut talk = Talk::begin(Provider::Claude, open);
+        let modes = if listed { "auto" } else { "default" };
+        talk.reply(
+            "session/new",
+            &json!({ "sessionId": "s1", "modes": { "availableModes": [{ "id": modes }] } }),
+        );
+        let set = |talk: &Talk| {
+            let sent = talk
+                .sent()
+                .rfind(|m| m["method"] == "session/set_config_option");
+            sent.unwrap()["params"]["value"].clone()
+        };
+        assert_eq!(set(&talk), asked);
+        assert!(!talk.is_ready());
+        talk.reply("session/set_config_option", &mode(got));
+        if got == "acceptEdits" {
+            assert_eq!(set(&talk), "default");
+            assert!(!talk.is_ready());
+            talk.reply("session/set_config_option", &mode("default"));
+        }
+        assert!(talk.is_ready());
+    }
 }

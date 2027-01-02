@@ -1,0 +1,15 @@
+{
+  "title": "Glue on the antenna",
+  "instruction": "Print the antenna and glue it on the head, where the picture shows.",
+  "tools": [
+    "Glue"
+  ],
+  "check": "It sits flat and does not rock.",
+  "pieces": [
+    "antenna"
+  ],
+  "wires": [],
+  "after": [
+    "13-head"
+  ]
+}

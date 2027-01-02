@@ -1,4 +1,5 @@
 import { Button, Label } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import {
   Ellipsis as EllipsisIcon,
   List as ListIcon,
@@ -36,7 +37,7 @@ import { readingText } from "./words";
 
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 const STEPS = [0.01, 0.1, 1];
-const select = "h-7 cursor-pointer appearance-none rounded-full bg-muted px-2.5 text-center text-xs";
+const select = "h-7 rounded-full text-xs";
 
 /** A problem in a few words. The whole sentence is behind "More". */
 const SHORT: Record<string, string> = {
@@ -229,7 +230,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
         <Label htmlFor="speed" className="sr-only">
           Speed
         </Label>
-        <select
+        <Choose
           id="speed"
           className={select}
           value={state.speed}
@@ -240,7 +241,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
               {s}×
             </option>
           ))}
-        </select>
+        </Choose>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -256,7 +257,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
           <div className="absolute right-0 bottom-full z-10 mb-2 grid w-56 gap-2 rounded-2xl bg-muted p-3 shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="step">Step length</Label>
-              <select
+              <Choose
                 id="step"
                 className={`${select} bg-card`}
                 value={step}
@@ -267,12 +268,12 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
                     {s} s
                   </option>
                 ))}
-              </select>
+              </Choose>
             </div>
             {project.simulations.length > 1 && (
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="run">Run</Label>
-                <select
+                <Choose
                   id="run"
                   className={`${select} min-w-0 bg-card`}
                   value={simulation.id}
@@ -283,7 +284,7 @@ export function Run({ open, toggle }: { open: boolean; toggle: () => void }) {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </Choose>
               </div>
             )}
           </div>

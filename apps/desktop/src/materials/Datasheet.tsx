@@ -1,12 +1,13 @@
 import type { Material, MaterialFamily, Reading } from "@openform/contracts";
 import { accept, type Proposal, readDatasheet } from "@openform/materials";
 import { Button, Input, Label, Textarea } from "@openform/ui";
+import { Choose } from "@openform/ui/components/choose";
 import { useState } from "react";
 import { useKept } from "../kept";
 import { Fold } from "./Fold";
 import { PROPERTY, today } from "./words";
 
-const select = "h-8 rounded-lg border border-input bg-background px-2";
+const select = "h-8";
 const FAMILIES: MaterialFamily[] = [
   "plastic",
   "filament",
@@ -136,14 +137,14 @@ export function Datasheet({ have, add }: { have: readonly Material[]; add: (mate
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="sheet-into">Add to</Label>
-              <select id="sheet-into" className={select} value={into} onChange={(e) => setInto(e.target.value)}>
+              <Choose id="sheet-into" className={select} value={into} onChange={(e) => setInto(e.target.value)}>
                 <option value={NEW}>A new material</option>
                 {have.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
                 ))}
-              </select>
+              </Choose>
             </div>
             {into === NEW && (
               <>
@@ -153,7 +154,7 @@ export function Datasheet({ have, add }: { have: readonly Material[]; add: (mate
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="sheet-family">Kind</Label>
-                  <select
+                  <Choose
                     id="sheet-family"
                     className={select}
                     value={family}
@@ -162,7 +163,7 @@ export function Datasheet({ have, add }: { have: readonly Material[]; add: (mate
                     {FAMILIES.map((f) => (
                       <option key={f}>{f}</option>
                     ))}
-                  </select>
+                  </Choose>
                 </div>
               </>
             )}

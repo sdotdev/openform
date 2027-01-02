@@ -1,0 +1,88 @@
+{
+  "id": "tilt-servo-signal-to-board-d10",
+  "from": {
+    "instance_id": "tilt-servo",
+    "pin_id": "signal"
+  },
+  "to": {
+    "instance_id": "board",
+    "pin_id": "d10"
+  },
+  "colour": "yellow",
+  "via": [
+    [
+      -5.2,
+      0.8,
+      55
+    ],
+    [
+      -7.7,
+      0.8,
+      57.5
+    ],
+    [
+      -15.2,
+      0.8,
+      57.5
+    ],
+    [
+      -17.7,
+      -1.7,
+      55
+    ],
+    [
+      -27.7,
+      -4.2,
+      42.5
+    ],
+    [
+      -27,
+      -4,
+      40
+    ],
+    [
+      -49.5,
+      -6.5,
+      37.5
+    ],
+    [
+      -52,
+      -9,
+      35
+    ],
+    [
+      -52,
+      -9,
+      30
+    ],
+    [
+      -49.5,
+      -9,
+      27.5
+    ],
+    [
+      -27,
+      -4,
+      22
+    ],
+    [
+      -19.5,
+      -9,
+      19.5
+    ]
+  ],
+  "via_on": [
+    "turntable",
+    "turntable",
+    "turntable",
+    "turntable",
+    "turntable",
+    "turntable",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}
