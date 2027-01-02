@@ -13,6 +13,7 @@ import {
   isKnown,
   type PlanStep,
   type Preview,
+  type Project,
   type ProjectId,
   type ReceivedEvent,
   type Reply,
@@ -27,7 +28,8 @@ import {
 } from "@openform/contracts";
 import { partsOf } from "../connections/local";
 import { link as engines } from "../engines/manager";
-import { asked, briefed, carries, expanded } from "../guide/briefing";
+import { asked, briefed, carries, expanded, holding, noted } from "../guide/briefing";
+import { answered, questionsDue } from "../guide/questions";
 import { keep, read } from "../own";
 import { type Role, setRole } from "../roles";
 import type { Ask } from "../session";
@@ -209,8 +211,19 @@ export class SessionStore {
   /** Told when another chat is chosen or a new request starts. */
   onNewRequest: (() => void) | undefined;
 
-  /** What the project holds, for the first request of a session. */
-  holds: () => string = () => "";
+  /** The project on screen, which openform's words to the agent are about. */
+  project: () => Project | undefined = () => undefined;
+
+  /** The request with what openform adds ahead of it: how to help, and a batch of questions when one is due. */
+  #framed(id: SessionId, text: string): string {
+    const told = this.#state.sessions.find((s) => s.id === id)?.told;
+    // A command for the CLI has to begin the request.
+    if (told && text.startsWith("/")) return text;
+    const turns = this.#state.sessions.flatMap((s) => s.turns).sort((a, b) => (a.started ?? 0) - (b.started ?? 0));
+    const due = questionsDue(turns, this.project());
+    if (told) return due ? noted(text, due) : text;
+    return briefed(text, [holding(this.project()), answered(turns), due].filter(Boolean).join("\n\n"));
+  }
 
   constructor(
     readonly projectId: ProjectId,
@@ -475,8 +488,7 @@ export class SessionStore {
     );
     this.#set({ busy: true, problem: undefined });
     const text = items.map((q) => expanded(q.text)).join("\n\n");
-    const told = this.#state.sessions.find((s) => s.id === id)?.told;
-    const args = { project_id: this.projectId, session_id: id, text: told ? text : briefed(text, this.holds()) };
+    const args = { project_id: this.projectId, session_id: id, text: this.#framed(id, text) };
     const sent = await this.#send({ command: "prompt", args });
     this.#set({ busy: false });
     // More may have been put in line for the new request while this was on its way.
@@ -501,10 +513,9 @@ export class SessionStore {
     const args = { project_id: this.projectId, session_id: id };
     this.#set({ busy: true, problem: undefined });
     // openform's words go with the first request after an opening, unless a session that goes on has these already.
-    const told = this.#state.sessions.find((s) => s.id === id)?.told;
     const sent = await this.#send({
       command: "prompt",
-      args: { ...args, text: withView(this.projectId, told ? text : briefed(text, this.holds())) },
+      args: { ...args, text: withView(this.projectId, this.#framed(id, text)) },
     });
     if (sent.result !== "failed") {
       // Text typed while it was being sent stays.
