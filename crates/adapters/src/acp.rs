@@ -33,6 +33,7 @@ enum Pending {
     Account,
     Open,
     Model,
+    Mode,
     /// Its reply is what ends the turn.
     Prompt,
     Add,
@@ -184,7 +185,9 @@ pub struct Habits {
     /// What it adds to a title when it asks. It is only noise to the user.
     pub title_ends_at: Option<&'static str>,
     /// What openform sends it with every session, under `_meta`.
-    pub session: Option<fn(chats: bool) -> Json>,
+    pub session: Option<fn(chats: bool, every_change: bool) -> Json>,
+    /// Whether its own auto mode stands in for openform's checks in "Auto".
+    pub own_mode: bool,
     /// Whether it begins a turn of its own when a command ends that it had left
     /// running.
     pub wakes: bool,
@@ -210,6 +213,7 @@ pub const PLAIN: Habits = Habits {
     own_notices: None,
     title_ends_at: None,
     session: None,
+    own_mode: false,
     own_tools: Some(OwnTools::Noted),
     wakes: false,
     // Nobody has looked whether it does.
@@ -235,6 +239,10 @@ pub struct Acp {
     turn: Turn,
     open: Open,
     session: Option<String>,
+    /// Whether the program lists an auto mode of its own.
+    offers_auto: bool,
+    /// The model that `ready` tells once the mode is set.
+    model: Option<String>,
     account: Option<AccountStatus>,
     can_resume: bool,
     /// The other way to go on, which first says the whole old conversation again.
@@ -277,6 +285,11 @@ const SKIPPED: &[&str] = &[
     "session_info_update",
     "user_message_chunk",
 ];
+
+fn mode_in(options: &Json) -> Option<&str> {
+    let mode = options.as_array()?.iter().find(|o| o["id"] == "mode")?;
+    mode["currentValue"].as_str()
+}
 
 fn text<'a>(value: &'a Json, name: &str) -> &'a str {
     value[name].as_str().unwrap_or_default()
@@ -822,6 +835,8 @@ impl Acp {
             turn: Turn::new(habits.provider),
             open,
             session: None,
+            offers_auto: false,
+            model: None,
             account: None,
             can_resume: false,
             can_load: false,
@@ -920,8 +935,20 @@ impl Acp {
                     let message = "The agent started a session without a name.";
                     return self.unusable(ProblemKind::Protocol, message);
                 }
+                let modes = result["modes"]["availableModes"].as_array();
+                self.offers_auto = modes.is_some_and(|all| all.iter().any(|m| m["id"] == "auto"));
                 self.choose_model(&result["configOptions"]);
             }
+            Pending::Mode => match mode_in(&result["configOptions"]) {
+                Some("auto" | "default") => {
+                    self.turn.own_checks(true);
+                    let model = self.model.take();
+                    self.tell_ready(model);
+                }
+                // Where the model has no auto mode, Claude's adapter takes one that
+                // edits without asking instead.
+                _ => self.set_mode("default"),
+            },
             Pending::Model => {
                 let now =
                     model_in(&result["configOptions"]).and_then(|m| owned(&m["currentValue"]));
@@ -1038,7 +1065,7 @@ impl Acp {
         let servers: Vec<_> = tools.into_iter().collect();
         let mut params = json!({ "cwd": self.open.folder, "mcpServers": servers });
         if let Some(session) = self.habits.session {
-            params["_meta"] = session(self.open.chats);
+            params["_meta"] = session(self.open.chats, self.open.every_change);
         }
         if !self.can_resume && !self.can_load {
             // It can never give a session back, so this is a new one.
@@ -1100,7 +1127,22 @@ impl Acp {
         self.request("session/set_config_option", params, Pending::Model);
     }
 
+    /// In "Auto", Claude Code's own auto mode decides what runs (record 0060), and
+    /// its mode for asking where it has none.
     fn ready(&mut self, model: Option<String>) {
+        if !self.habits.own_mode || self.open.every_change {
+            return self.tell_ready(model);
+        }
+        self.model = model;
+        self.set_mode(if self.offers_auto { "auto" } else { "default" });
+    }
+
+    fn set_mode(&mut self, mode: &str) {
+        let params = json!({ "sessionId": self.session, "configId": "mode", "value": mode });
+        self.request("session/set_config_option", params, Pending::Mode);
+    }
+
+    fn tell_ready(&mut self, model: Option<String>) {
         self.turn.push(Output::Ready {
             session: self.session.clone().unwrap_or_default(),
             resumed: self.open.resume.is_some(),
