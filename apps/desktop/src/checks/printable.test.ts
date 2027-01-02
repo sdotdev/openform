@@ -28,3 +28,12 @@ test("finds a thin wall and the size, and nothing hangs on a box on the bed", ()
 test("a thick box has no thin wall", () => {
   expect(printable(box([10, 10, 10])).wall_mm).toBeCloseTo(10);
 });
+
+test("says when something tall and narrow stands on a wide base", () => {
+  const joined = (...some: ReturnType<typeof box>[]) => ({
+    positions: new Float32Array(some.flatMap((m) => [...m.positions])),
+    triangles: new Uint32Array(some.flatMap((m, i) => [...m.triangles].map((n) => n + 8 * i))),
+  });
+  expect(printable(joined(box([100, 100, 4]), box([10, 10, 60]))).tall_mm).toBeCloseTo(60);
+  expect(printable(box([40, 40, 60])).tall_mm).toBe(0);
+});

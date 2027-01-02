@@ -68,7 +68,9 @@ test("a higher lid is found, shown, made and tested, and taken back", async ({ p
   await expect(view).not.toContainText("117.5 mm high");
   await lid.getByRole("button", { name: /^Show after in 3D/ }).click();
   await expect(view).toContainText("117.5 mm high");
-  expect(await sent(page, "change_project")).toEqual([]);
+  // openform puts the weight of each print on record by itself. Looking writes nothing else.
+  const written = await sent(page, "change_project");
+  expect(written.filter((c) => !JSON.stringify(c.args).includes("openform's print estimate"))).toEqual([]);
   expect(await sent(page, "save_result")).toEqual([]);
 
   await lid.getByRole("button", { name: /^Apply and run again/ }).click();

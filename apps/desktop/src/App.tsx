@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Opening } from "./components/openform/loading";
 import { RoleToast } from "./components/openform/Roles";
 import { OpenConnections } from "./connections/open";
 import { Waiting } from "./connections/Waiting";
@@ -110,6 +111,26 @@ export function App({
     return () => slot?.removeEventListener("click", closeSettings);
   }, [slot, closeSettings]);
   const onReady = useCallback((next: Views | undefined) => setViews(next), []);
+  // From the press that makes or opens a project until the project is on the screen,
+  // so that nothing half drawn is there to wait in.
+  const [opening, setOpening] = useState<string>();
+  const making = opened ? undefined : state.busy;
+  if (making && making !== opening) setOpening(making);
+  useEffect(() => {
+    if (!opening || making) return;
+    // It did not open, and the screen under this says why.
+    if (!opened) return setOpening(undefined);
+    let wanted = true;
+    const shaped = opened.project.artifacts.some((a) => a.kind === "shape");
+    const drawn = shaped && read(TAB) === "view3d" ? modelDrawn(8000) : undefined;
+    // The views' code, and then two frames in which they are drawn.
+    void Promise.all([drawn, import("./Workspace")]).then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => wanted && setOpening(undefined))),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [opening, making, opened]);
 
   const hello = useCallback(async () => {
     setStatus({ text: "Starting…", failed: false });
@@ -317,6 +338,7 @@ export function App({
             </FirstRun>
           )}
         </main>
+        {opening && !surprise && <Opening label={opening} />}
         {settings && (
           <SettingsPage
             part={settings}
@@ -337,7 +359,7 @@ export function App({
         )}
       </div>
       {surprise && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<Opening label="Getting the surprise ready…" />}>
           <Surprise
             onClose={() => setSurprise(undefined)}
             onPicked={async (which) => {
@@ -375,14 +397,14 @@ export function App({
 
 /** One open project. Its state is read here, so that one does not draw the others again. */
 /** When a 3D view has next drawn parts, or after a while where it cannot. */
-const modelDrawn = () =>
+const modelDrawn = (most = 2500) =>
   new Promise<void>((done) => {
     const end = () => {
       clearTimeout(timer);
       window.removeEventListener(DRAWN, end);
       done();
     };
-    const timer = setTimeout(end, 2500);
+    const timer = setTimeout(end, most);
     window.addEventListener(DRAWN, end);
   });
 

@@ -31,10 +31,14 @@ pub fn plugins(mut shell: Builder<Wry>) -> Builder<Wry> {
             .plugin(
                 tauri_plugin_window_state::Builder::new()
                     .with_filter(|label| label == "main")
+                    // A new file: the old one was written without full screen in it, and
+                    // would put everyone back in a window.
+                    .with_filename("window.json")
                     .with_state_flags(
                         tauri_plugin_window_state::StateFlags::SIZE
                             | tauri_plugin_window_state::StateFlags::POSITION
-                            | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                            | tauri_plugin_window_state::StateFlags::MAXIMIZED
+                            | tauri_plugin_window_state::StateFlags::FULLSCREEN,
                     )
                     .build(),
             );

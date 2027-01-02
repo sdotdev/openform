@@ -1,7 +1,7 @@
 {
   "id": "rise",
   "name": "Post",
-  "parent": "chassis",
+  "parent": "stem",
   "child": "post",
   "moves": {
     "motion": "slides",

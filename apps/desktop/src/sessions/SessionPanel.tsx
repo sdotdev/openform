@@ -6,6 +6,7 @@ import { Button, Label, Status } from "@openform/ui";
 import { Choose } from "@openform/ui/components/choose";
 import { Bot, Plus } from "@openform/ui/icons";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ThinkingLoader } from "@/components/affectui/thinking-loader";
 import AIComposer from "@/components/kokonutui/ai-composer";
 import EmptyState from "@/components/kokonutui/empty-state";
 import { choiceOf, partsOf } from "../connections/local";
@@ -318,7 +319,9 @@ function Sessions({ store }: { store: SessionStore }) {
     if (!session || readOnly) return { words: "", seen: false };
     if (halting) return { words: "Stopping…", seen: true };
     if (running) return { words: "The agent is working.", seen: false };
-    if (waiting.has(session.id)) return { words: "Your request is sent as soon as the agent is ready.", seen: true };
+    // In an empty chat the loader under the request says it already.
+    if (waiting.has(session.id))
+      return { words: "Your request is sent as soon as the agent is ready.", seen: turn !== undefined };
     if (asksToStart) return { words: "Answer the question above, so that the agent can start.", seen: true };
     if (isStarting) return { words: "The agent is starting. You can write your request now.", seen: true };
     if (!isOpen) return { words: "This session has ended. Send a request to go on with it.", seen: true };
@@ -444,7 +447,7 @@ function Sessions({ store }: { store: SessionStore }) {
                     <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
                       {due.words}
                     </p>
-                    <p className="working justify-self-start">Starting the agent…</p>
+                    <ThinkingLoader label="Starting the agent…" />
                   </>
                 ) : (
                   <Speaker>{made ? "What do you want to change?" : "What do you want to make?"}</Speaker>
@@ -452,26 +455,23 @@ function Sessions({ store }: { store: SessionStore }) {
               </div>
             )
           ) : waiting.has(session.id) || (busy && draft.trim()) ? (
-            <>
-              {/* Their words at once, while the agent's program is still starting. */}
+            // As it will look once it has gone: their words, and under them what is
+            // being done, where "Thinking" follows.
+            <div className="grid content-start gap-2">
               {draft.trim() && (
                 <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
                   {draft}
                 </p>
               )}
-              {waiting.has(session.id) && (
-                <div className="m-auto">
-                  <Speaker>Starting {name}. Your request goes as soon as it is ready.</Speaker>
-                </div>
-              )}
-            </>
+              {waiting.has(session.id) && <ThinkingLoader label={`Starting ${name}…`} />}
+            </div>
           ) : // What was just sent is shown at once, and not an empty chat.
           forHere && due && !isOpen ? (
             <div className="grid content-start gap-2">
               <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-3.5 py-2 whitespace-pre-wrap">
                 {due.words}
               </p>
-              <p className="working justify-self-start">Starting {name}…</p>
+              <ThinkingLoader label={`Starting ${name}…`} />
             </div>
           ) : (
             <p className="text-muted-foreground">

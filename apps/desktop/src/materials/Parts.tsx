@@ -108,7 +108,12 @@ function Choice({
   // With a shape, any material of the library can be chosen here.
   if (made) {
     return cad ? (
-      <MadeOf part={part} project={project} choose={(picked) => cad.madeOf(part.id, picked)} />
+      <MadeOf
+        part={part}
+        project={project}
+        choose={(picked) => cad.madeOf(part.id, picked)}
+        printAs={(settings) => cad.printAs(part.id, settings)}
+      />
     ) : (
       <p>{now}</p>
     );

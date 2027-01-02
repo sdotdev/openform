@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AsciiSpinner } from "@/components/affectui/ascii";
 import { useProject } from "../context";
 import { OpenApp } from "../preview/Preview";
 import { visible } from "../sessions/visible";
@@ -350,8 +351,15 @@ export function AppControls({ store }: { store: TwinStore }) {
         ))}
       </div>
       {app && (
-        <Button variant="ghost" size="sm" className="justify-self-center rounded-full" onClick={app.open}>
-          Open the full app in a window
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-self-center rounded-full"
+          disabled={app.opening}
+          onClick={app.open}
+        >
+          {app.opening && <AsciiSpinner />}
+          {app.opening ? "Opening the app…" : "Open the full app in a window"}
         </Button>
       )}
     </div>
