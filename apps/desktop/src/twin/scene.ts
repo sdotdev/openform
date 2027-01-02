@@ -46,12 +46,14 @@ import {
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Arrows, type Missing, type Target } from "../learn/arrows";
+import type { SceneName } from "./camera";
 import { Cut } from "./cut";
 import { DRAWN } from "./drawn";
 import { extent } from "./extent";
 import type { Control } from "./hands";
 import { splitMoving } from "./moving";
 import { Staging } from "./staging";
+import { surroundings } from "./surroundings";
 import { clearest, wireWays } from "./wire-path";
 
 export interface Piece {
@@ -278,6 +280,9 @@ export class View {
   readonly #ring = new LineBasicMaterial({ color: 0x4d8dff });
   /** Colours as the things are, not greyed for the lines to carry. */
   vivid = false;
+  /** Set on a view that is only looked through by the product's cameras: it draws nothing of its own. */
+  eyes = false;
+  #around: { name: SceneName; group: Group; sky: Color } | undefined;
   /** Dimension lines, the ground and the paths pieces have taken. */
   readonly #measure = new LineBasicMaterial();
   readonly #path = new LineBasicMaterial({ transparent: true, opacity: 0.7 });
@@ -1396,7 +1401,7 @@ export class View {
 
   /** Asks for one drawing, however often it is called before it happens. */
   draw() {
-    if (this.#waiting) return;
+    if (this.#waiting || this.eyes) return;
     this.#waiting = requestAnimationFrame((time) => {
       this.#waiting = 0;
       const flat = Math.cos(this.#height);
@@ -1447,6 +1452,77 @@ export class View {
       canvas.dataset.path = String([...this.#trails.values()].reduce((n, t) => n + t.points.length, 0));
       canvas.dataset.drawn = String(Number(canvas.dataset.drawn ?? 0) + 1);
     });
+  }
+
+  /**
+   * What the camera that is this piece sees, from the front of its lens along
+   * its own +z, with the place the product is used in around it. The picture is
+   * only there until the caller gives up the task, so it is copied at once.
+   */
+  see(id: string, name: SceneName): HTMLCanvasElement | undefined {
+    const group = this.#pieces.get(id);
+    if (!group?.visible || this.#home.isEmpty()) return undefined;
+    const box = new Box3();
+    for (const child of group.children) {
+      if (!(child instanceof Mesh)) continue;
+      child.geometry.computeBoundingBox();
+      if (child.geometry.boundingBox) box.union(child.geometry.boundingBox);
+    }
+    if (box.isEmpty()) return undefined;
+
+    if (this.#around?.name !== name) {
+      this.#removeAround();
+      this.#around = { name, ...surroundings(name) };
+      this.#scene.add(this.#around.group);
+    }
+    const { group: around, sky } = this.#around;
+    // Under the product as it was designed, so that it stays as the product moves.
+    const feet = this.#home.getCenter(new Vector3()).setY(this.#home.min.y);
+    around.position.copy(feet.applyQuaternion(this.#upright));
+    around.quaternion.copy(this.#upright);
+
+    // Seen as things are: nothing is seen through, and no line that is only drawn to be read.
+    for (const piece of this.#pieces.values())
+      for (const child of piece.children) {
+        if (child instanceof LineSegments) child.visible = false;
+        else if (child instanceof Mesh) {
+          const material = first(child.material) as MeshLambertMaterial;
+          if (!material.transparent) continue;
+          Object.assign(material, { transparent: false, opacity: 1, depthWrite: true });
+          material.needsUpdate = true;
+        }
+      }
+    if (this.#floor) this.#floor.visible = false;
+    for (const { line } of this.#dimensions) line.visible = false;
+    for (const { line } of this.#trails.values()) line.visible = false;
+
+    const middle = box.getCenter(new Vector3());
+    group.updateWorldMatrix(true, false);
+    const eye = group.localToWorld(new Vector3(middle.x, middle.y, box.max.z + 0.5));
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(group.quaternion);
+    const lens = new PerspectiveCamera(48, 4 / 3, 1, 100_000);
+    lens.position.copy(eye);
+    // The picture stands the product's way up, unless the camera looks straight up or down.
+    // ponytail: a camera mounted rolled is shown upright. Take its own +y here if parts come to say which way up they are.
+    lens.up.set(0, 1, 0).applyQuaternion(this.#upright);
+    if (Math.abs(ahead.dot(lens.up)) > 0.95) lens.up.set(0, 1, 0).applyQuaternion(group.quaternion);
+    lens.lookAt(eye.add(ahead));
+
+    this.#scene.background = sky;
+    this.#shine();
+    this.#renderer.render(this.#scene, lens);
+    this.#scene.background = null;
+    return this.#renderer.domElement;
+  }
+
+  #removeAround() {
+    if (!this.#around) return;
+    this.#scene.remove(this.#around.group);
+    for (const mesh of this.#around.group.children as Mesh<BufferGeometry, MeshLambertMaterial>[]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    this.#around = undefined;
   }
 
   /** Puts handles on a piece, or takes them away. `done` is told where it was let go. */
@@ -1555,6 +1631,7 @@ export class View {
   }
 
   dispose() {
+    this.#removeAround();
     this.#staging.clear();
     this.#stringing.clear();
     this.#unstrung.clear();

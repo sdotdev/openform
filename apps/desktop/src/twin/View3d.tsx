@@ -1,6 +1,5 @@
 import type { InstanceId, JointAt, JointId, Project, Show } from "@openform/contracts";
-import { entryOf } from "@openform/library";
-import { add, type Frame, litArea, Mechanism, posesAt, putAt, turnBy, wireWay } from "@openform/twin";
+import { Mechanism, posesAt, putAt } from "@openform/twin";
 import { Button, Status, Vector } from "@openform/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@openform/ui/components/popover";
 import {
@@ -47,16 +46,17 @@ import { resultOf } from "../results/saved-runs";
 import { useRoles } from "../roles";
 import { AskBox } from "./AskBox";
 import { Builders } from "./Builders";
+import { CameraView } from "./CameraView";
 import { Cursors } from "./Cursors";
+import { feedOf } from "./camera";
 import { useChosen, usePicked } from "./chosen";
-import { colourOf, wireColour } from "./colours";
+import { fill, show } from "./fill";
 import { freshText, useFresh } from "./fresh";
 import { controlOf, grab } from "./hands";
 import { viewKey } from "./keys";
 import { cutText, LookSettings, Ways, WHOLE } from "./Looks";
 import { lookingAt } from "./looking";
 import { keepPicture } from "./picture";
-import { picture } from "./Shown";
 import { type CutAt, type Places, View } from "./scene";
 import { Undrawn, useUndrawn } from "./Undrawn";
 import { useTwin } from "./use-twin";
@@ -205,6 +205,12 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
     [playing, project, pose],
   );
   const tried = held ?? turned;
+  // The cameras see what is held here, as a joint that is dragged.
+  useEffect(() => {
+    const feed = feedOf(store);
+    feed.hold(preview?.places ?? tried);
+    return () => feed.hold(undefined);
+  }, [store, preview, tried]);
   const { ranges, open: unchecked, current } = useRanges(project, meshes, still);
   const drag = useRef<{ joint: string; x: number; y: number; to: number }>(undefined);
   const jointTo = (joint: string, to: number) => {
@@ -263,41 +269,15 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
   };
   useEffect(() => {
     if (!view) return;
-    const look = (partId: string) => {
-      const at = project.parts.findIndex((p) => p.id === partId);
-      const part = project.parts[at];
-      return {
-        colour: part && colourOf(project, part),
-        tone: at,
-        bought: part?.twin_model !== undefined || !!part?.settings.bought,
-        control: part && controlOf(project, project.instances.find((i) => i.part_id === partId)?.id ?? ""),
-      };
-    };
-    view.show(
-      project.instances.flatMap((i) => {
-        if (only && !printable(project, i.part_id)) return [];
-        const [solids, mesh] = [shapes[i.part_id], preview?.meshes[i.part_id] ?? meshes[i.part_id]];
-        return solids || mesh ? [{ id: i.id, solids: solids ?? [], mesh, ...look(i.part_id) }] : [];
-      }),
-      Date.now() - worked.current < 15_000,
-    );
-    // Before a run, each piece sits where its record says.
-    const recorded: Places = Object.fromEntries(
-      project.instances.flatMap((i) =>
-        i.place.state === "known" ? [[i.id, { at_mm: i.place.at_mm, turn: i.place.turn }]] : [],
-      ),
-    );
-    view.stand(recorded);
-    view.wire(
-      project.wires.map((wire) => {
-        const end = ({ instance_id, pin_id }: typeof wire.from) => {
-          const piece = project.instances.find((i) => i.id === instance_id);
-          const pin = project.parts.find((p) => p.id === piece?.part_id)?.pins.find((p) => p.id === pin_id);
-          return { id: instance_id, at: pin?.place?.state === "known" ? pin.place.at_mm : undefined };
-        };
-        return { from: end(wire.from), to: end(wire.to), via: wireWay(project, wire), colour: wireColour(wire.colour) };
-      }),
-      Date.now() - worked.current < 15_000,
+    const recorded = fill(
+      view,
+      project,
+      shapes,
+      { ...meshes, ...preview?.meshes },
+      {
+        only,
+        building: Date.now() - worked.current < 15_000,
+      },
     );
     // Not known at first: the same pieces can still have the tint of before.
     let touched: string | undefined;
@@ -326,30 +306,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
         return;
       }
       view.place(frame?.places ?? recorded, Boolean(frame?.moving && pace?.running), again, frame?.driven);
-      const lights = new Map(
-        Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) =>
-          reading.kind === "light" && reading.lit === "yes"
-            ? [[id, { colour: reading.colour ?? "#ffd27a", strength: reading.share ?? 1 }] as const]
-            : [],
-        ),
-      );
-      view.glow(lights);
-      view.screens(
-        new Map(
-          Object.entries(frame?.readings ?? {}).flatMap(([id, reading]) => {
-            const part = project.instances.find((i) => i.id === id)?.part_id;
-            const known = project.parts.find((p) => p.id === part);
-            if (!known || reading.kind !== "pixels" || !reading.on) return [];
-            // Only a screen whose lit area is known. The library's small screen was drawn before parts could say it.
-            const lit =
-              litArea(known) ??
-              (entryOf(known)?.id === "oled-128x64" ? { width: 21.74, height: 10.86, x: 0, y: 2.03 } : undefined);
-            return lit ? [[id, { picture: picture(reading), lit }] as const] : [];
-          }),
-        ),
-      );
-      view.arena(frame?.arena_mm);
-      view.strings(strung(project, frame?.lines, recorded));
+      show(view, project, frame, recorded);
       const ids = (frame?.touches ?? []).flatMap((t) => (t.now ? t.pieces : []));
       if (ids.join(" ") === touched) return;
       touched = ids.join(" ");
@@ -751,6 +708,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
             )}
             {view && !failed && !lost && <Builders view={view} project={project} />}
             {view && feed && !failed && !lost && <Cursors feed={feed} view={view} project={project} />}
+            {!only && !failed && !lost && <CameraView store={store} />}
 
             {/* The product's app stands aside while the parts are laid out, or it covers them. */}
             {only && <span data-prints hidden />}
@@ -1170,22 +1128,4 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
       </div>
     </div>
   );
-}
-
-/** A rubber band's tan, a string's off-white and a spring's steel. */
-const LINE_COLOURS: Record<string, number> = { "rubber-band": 0xc98f4e, string: 0xd9d4c7, spring: 0x9aa3af };
-
-/** The way each band, string and spring runs: as the run has it, and before a run between the recorded places. */
-function strung(project: Project, now: Frame["lines"], places: Places) {
-  return project.instances.flatMap(({ id, part_id, strung: line }) => {
-    if (!line) return [];
-    const kind = project.parts.find((p) => p.id === part_id)?.twin_model ?? "";
-    const points =
-      now?.[id]?.points ??
-      line.path.flatMap(({ instance_id, at_mm }) => {
-        const place = places[instance_id];
-        return place ? [add(place.at_mm, turnBy(place.turn, at_mm))] : [];
-      });
-    return [{ points, colour: LINE_COLOURS[kind] ?? 0x9aa3af }];
-  });
 }

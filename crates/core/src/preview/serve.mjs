@@ -204,6 +204,53 @@ let reader = null;
 let readable = null;
 let writable = null;
 const say = () => hot.send("openform:serial-open", { baud });
+// What the simulated product's cameras see, as openform draws them, by id. Empty
+// with a real board, or with no camera in the design.
+const cams = new Map();
+const see = (said) => {
+  const now = JSON.parse(said);
+  for (const id of cams.keys()) if (!now.some((c) => c.id === id)) cams.delete(id);
+  for (const { id, name, url } of now) {
+    const cam = cams.get(id) ?? { picture: new Image() };
+    cam.name = name;
+    cam.picture.src = url;
+    cams.set(id, cam);
+  }
+};
+// On the simulated board the page's cameras are the product's, in a pretend place.
+const fakeCamera = () => {
+  // On the prototype: WebKit can drop what is set on navigator.mediaDevices itself.
+  // A page over plain HTTP, as on a phone, has neither, and is given them here.
+  let media = globalThis.MediaDevices?.prototype;
+  if (!media || !navigator.mediaDevices) {
+    media = {};
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: media });
+  }
+  const real = { open: media.getUserMedia, list: media.enumerateDevices };
+  media.getUserMedia = async function (wanted) {
+    if (!cams.size || !wanted?.video || wanted.audio) {
+      if (real.open) return real.open.call(this, wanted);
+      throw new DOMException("There is no camera here.", "NotAllowedError");
+    }
+    const asked = wanted.video.deviceId;
+    const id = [asked?.exact ?? asked?.ideal ?? asked].flat().find((id) => cams.has(id)) ?? cams.keys().next().value;
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+    const ctx = canvas.getContext("2d");
+    const draw = () => {
+      const picture = cams.get(id)?.picture;
+      if (picture?.naturalWidth) ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    };
+    draw();
+    const stream = canvas.captureStream(15);
+    const track = stream.getVideoTracks()[0];
+    const timer = setInterval(() => (track.readyState === "live" ? draw() : clearInterval(timer)), 66);
+    return stream;
+  };
+  media.enumerateDevices = async function () {
+    if (!cams.size) return real.list?.call(this) ?? [];
+    return [...cams].map(([deviceId, { name }]) => ({ deviceId, groupId: "", kind: "videoinput", label: name }));
+  };
+};
 class Port extends EventTarget {
   getInfo() { return { ...info }; }
   async open(options) {
@@ -254,8 +301,13 @@ if (hot) {
     getPorts: async () => [port],
   });
   Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => serial });
-  hot.on("openform:serial", ({ text }) => {
-    if (!baud) return;
+  fakeCamera();
+  hot.on("openform:serial", (said) => {
+    const text = said.text.replace(/\\0cams:([^\\0]*)\\0/g, (_, now) => {
+      see(now);
+      return "";
+    });
+    if (!baud || !text) return;
     port.readable;
     incoming ??= new TextEncoder();
     reader?.enqueue(incoming.encode(text));
