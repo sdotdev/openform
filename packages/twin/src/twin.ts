@@ -1084,7 +1084,9 @@ export class Twin {
     // What was sent by radio arrives one step later.
     const sent = this.#air.splice(0);
     for (const { from, text } of sent) {
-      for (const part of this.#parts) if (part.id !== from) part.run.receive?.(text);
+      // A receiver with no power hears nothing.
+      for (const part of this.#parts)
+        if (part.id !== from && this.#wiring.powered(part.id) === true) part.run.receive?.(text);
     }
     if (sent.length > 0) this.#settle();
     this.#swing(length);
