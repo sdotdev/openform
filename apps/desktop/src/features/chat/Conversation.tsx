@@ -33,6 +33,7 @@ import { BuildCard } from "../../guide/BuildCard";
 import { readParts, shownReply } from "../../guide/blocks";
 import { asked } from "../../guide/briefing";
 import { CompileClaim } from "../../guide/CompileClaim";
+import { Dock } from "../../guide/context";
 import { Asking, Broken, Plan, UNREAD } from "../../guide/Guide";
 import { Told } from "../../guide/Told";
 import { TurnChanges } from "../../guide/TurnChanges";
@@ -723,6 +724,7 @@ export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when a turn is added.
   useLayoutEffect(follow, [turns.length]);
   const all = useMemo(() => turns.flatMap(both), [turns]);
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const runtime = useExternalStoreRuntime({
     messages: all,
     convertMessage: convert,
@@ -733,18 +735,22 @@ export function Conversation({ turns, running, ...shown }: Shown & { turns: Turn
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <Context.Provider value={shown}>
-        <Thread
-          components={COMPONENTS}
-          label="Conversation"
-          listLabel="Requests and replies"
-          viewport={{
-            ...viewport,
-            autoScroll: false,
-            scrollToBottomOnRunStart: false,
-            scrollToBottomOnInitialize: false,
-          }}
-        />
+        <Dock.Provider value={dock}>
+          <Thread
+            components={COMPONENTS}
+            label="Conversation"
+            listLabel="Requests and replies"
+            viewport={{
+              ...viewport,
+              autoScroll: false,
+              scrollToBottomOnRunStart: false,
+              scrollToBottomOnInitialize: false,
+            }}
+          />
+        </Dock.Provider>
       </Context.Provider>
+      {/* A card that waits for the user floats here, over the foot of the conversation. */}
+      <div ref={setDock} className="relative z-10 h-0 shrink-0" />
       {/* Under the words and not over them. */}
       {away && (
         <Button
