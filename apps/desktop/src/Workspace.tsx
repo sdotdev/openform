@@ -14,7 +14,6 @@ import { ProductViews } from "./features/shell/ProductViews";
 import { ProjectTab } from "./features/shell/ProjectTab";
 import { type ViewId, Views, ViewsContext } from "./features/shell/views";
 import { useFollow } from "./follow";
-import { holding } from "./guide/briefing";
 import { ShowTab } from "./guide/context";
 import { useTurnChanges } from "./guide/TurnChanges";
 import { takeAnswer } from "./guide/take";
@@ -62,7 +61,7 @@ export function Workspace({
   useFollow(session, opened?.project.manifest.id, onBatch);
   const sessions = useSessionStore(opened?.project.manifest.id, ask, onBatch);
   useEffect(() => {
-    if (sessions) sessions.holds = () => holding(session.getState().opened?.project);
+    if (sessions) sessions.project = () => session.getState().opened?.project;
   }, [sessions, session]);
   const cad = useCadHolder(session);
   // What an answer made goes into the project as the answer ends.
