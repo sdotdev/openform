@@ -22,6 +22,7 @@ import {
   Ruler as RulerIcon,
 } from "@openform/ui/icons";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { LoadingRows } from "@/components/openform/loading";
 import type { Tool } from "../cad/CadTools";
 import { exportsOf } from "../cad/exports";
 import { exactOf, printable } from "../cad/fit";
@@ -1056,10 +1057,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
           {under &&
             under.name !== "Run" &&
             (under.name === "Export" ? (
-              <ExportPanel
-                close={() => setUnder(undefined)}
-                fallback={<p className="text-muted-foreground">Loading…</p>}
-              />
+              <ExportPanel close={() => setUnder(undefined)} fallback={<LoadingRows />} />
             ) : (
               <FitPanel
                 shown={pair}
@@ -1069,7 +1067,7 @@ export function View3d({ run }: { run: (side: { open: boolean; toggle: () => voi
                   setUnder({ name: "Check fit", pair });
                 }}
                 close={() => setUnder(undefined)}
-                fallback={<p className="text-muted-foreground">Loading…</p>}
+                fallback={<LoadingRows />}
               />
             ))}
           {picked && !running && !cadTools && (

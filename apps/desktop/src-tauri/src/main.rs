@@ -147,6 +147,10 @@ fn main() -> Result<std::process::ExitCode, tauri::Error> {
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 #[cfg(not(target_os = "macos"))]
                 let built = built.decorations(false);
+                // Full screen until the user leaves it: what they left it as is
+                // restored after this (desktop.rs).
+                #[cfg(not(any(feature = "smoke", feature = "e2e")))]
+                let built = built.fullscreen(true);
                 let window = built.on_web_resource_request(frame_policy).build()?;
                 #[cfg(target_os = "linux")]
                 speech::allow_microphone(&window);
