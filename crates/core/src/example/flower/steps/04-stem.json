@@ -1,0 +1,15 @@
+{
+  "title": "Glue on the stem",
+  "instruction": "Push the stem upright into the slot of the base until it stops. A drop of glue keeps it there.",
+  "tools": [
+    "Glue"
+  ],
+  "check": "It sits flat and does not rock.",
+  "pieces": [
+    "stem"
+  ],
+  "wires": [],
+  "after": [
+    "03-strip"
+  ]
+}

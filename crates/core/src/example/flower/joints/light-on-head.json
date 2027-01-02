@@ -1,0 +1,9 @@
+{
+  "id": "light-on-head",
+  "name": "Light on head",
+  "parent": "head",
+  "child": "light",
+  "moves": {
+    "motion": "fixed"
+  }
+}

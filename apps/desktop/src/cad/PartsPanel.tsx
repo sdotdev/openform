@@ -268,6 +268,7 @@ function CadPart({ part, cad, state, readOnly }: { part: Part; cad: Cad; state: 
           part={part}
           project={project}
           choose={(material) => cad.madeOf(part.id, material)}
+          printAs={(settings) => cad.printAs(part.id, settings)}
           fallback={<p className="text-muted-foreground">Loading the materials…</p>}
         />
       )}

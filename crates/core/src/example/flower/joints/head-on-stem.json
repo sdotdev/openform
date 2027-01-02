@@ -1,0 +1,9 @@
+{
+  "id": "head-on-stem",
+  "name": "Head on stem",
+  "parent": "stem",
+  "child": "head",
+  "moves": {
+    "motion": "fixed"
+  }
+}

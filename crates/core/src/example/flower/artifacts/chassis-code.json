@@ -1,6 +1,6 @@
 {
   "id": "chassis-code",
-  "name": "Pot and stem, the file",
+  "name": "Base, the file",
   "kind": "shape",
   "about": {
     "record": "part",
@@ -15,12 +15,12 @@
     "sources": [],
     "files": [
       {
-        "path": "cad/Pot and stem/Pot and stem.js",
-        "bytes": 1975,
-        "sha256": "b64e0ae65050d3c85a2c97836f7d686b8b6e0c61a7f863ac9689268ef359d385"
+        "path": "cad/Base/Base.js",
+        "bytes": 523,
+        "sha256": "247082337dbb3af1fc30a136b59577a59a36021da8b16ea32875ae2397e83611"
       },
       {
-        "path": "cad/Pot and stem/source.json",
+        "path": "cad/Base/source.json",
         "bytes": 13,
         "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
       }

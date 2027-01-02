@@ -1,7 +1,7 @@
 {
   "id": "petal-1-turn",
   "name": "Petal 1",
-  "parent": "chassis",
+  "parent": "head",
   "child": "petal-1",
   "moves": {
     "motion": "turns",

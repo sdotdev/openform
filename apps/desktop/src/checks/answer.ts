@@ -577,7 +577,7 @@ export class Checks {
       stop.throwIfAborted();
       const mesh = await meshOf(part.id);
       if (!mesh) continue;
-      const { size, wall_mm, overhang_mm2 } = printable(mesh);
+      const { size, wall_mm, overhang_mm2, tall_mm } = printable(mesh);
       const made = filesOf(project, part.id).made as NonNullable<ReturnType<typeof filesOf>["made"]>;
       const { sizes } = readShape(new TextDecoder().decode(await read(refOf(made.artifact), made.shape.path)));
       if (Math.max(...size) > LIMITS.bed_mm)
@@ -586,6 +586,10 @@ export class Checks {
         );
       if (wall_mm < LIMITS.wall_mm - 0.01)
         failures.push(`${part.name} has a wall of ${round(wall_mm)} mm, thinner than ${LIMITS.wall_mm} mm.`);
+      if (tall_mm)
+        warnings.push(
+          `${part.name} stands ${Math.round(tall_mm)} mm up from a wide base. Make the tall piece a part of its own, with a tab that fits a slot in the base (0.2 mm gap on each side).`,
+        );
       if (overhang_mm2 > 100)
         warnings.push(
           `${part.name} has ${Math.round(overhang_mm2)} mm² that hang over, which needs supports as drawn.`,

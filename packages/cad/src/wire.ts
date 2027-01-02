@@ -1,5 +1,6 @@
 // What the page and the CAD worker say to each other.
-import type { Solids as Checked, Geometry } from "@openform/contracts";
+import type { Solids as Checked, Geometry, Material, PrintSettings } from "@openform/contracts";
+import type { PrintMass } from "@openform/materials/print";
 
 /** Every job says all it needs, because the worker may have been stopped since the last one. */
 export interface Jobs {
@@ -70,6 +71,16 @@ export interface Jobs {
       up?: Point;
     };
     answer: Exported;
+  };
+  /** Estimates what a filament print of these triangles weighs, as `printMass` does. */
+  weigh: {
+    ask: {
+      mesh: { positions: Float32Array; triangles: Uint32Array };
+      settings: PrintSettings;
+      material: Material;
+      date: string;
+    };
+    answer: PrintMass;
   };
   /** Turns a STEP or STL file into a binary STL file in mm, for a printer. */
   to_stl: {

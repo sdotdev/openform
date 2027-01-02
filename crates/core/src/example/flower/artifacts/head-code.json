@@ -1,0 +1,29 @@
+{
+  "id": "head-code",
+  "name": "Head, the file",
+  "kind": "shape",
+  "about": {
+    "record": "part",
+    "id": "head"
+  },
+  "latest": {
+    "version": 1,
+    "made_at": "2026-12-31T12:00:00Z",
+    "made_by": {
+      "who": "openform"
+    },
+    "sources": [],
+    "files": [
+      {
+        "path": "cad/Head/Head.js",
+        "bytes": 1757,
+        "sha256": "84d7f89cfd3dddd49125a665fc147802983f9df46c1ed3d225983ce00f755543"
+      },
+      {
+        "path": "cad/Head/source.json",
+        "bytes": 13,
+        "sha256": "2f0fd78a91263ee7352df687964d366f9e7323d54cb0412cb1c1d73afeb5bcf1"
+      }
+    ]
+  }
+}
