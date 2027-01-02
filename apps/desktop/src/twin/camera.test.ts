@@ -2,9 +2,12 @@ import type { Project } from "@openform/contracts";
 import { expect, it } from "vitest";
 import { cameraAim } from "./camera";
 
-const project = (name: string) =>
+const project = (name: string, library?: string) =>
   ({
-    instances: [{ id: "c", name, place: { state: "known", at_mm: [0, 0, 0], turn: [0.5, 0.5, 0.5, 0.5] } }],
+    parts: [{ id: "p", settings: library ? { library: { kind: "word", value: library } } : {} }],
+    instances: [
+      { id: "c", part_id: "p", name, place: { state: "known", at_mm: [0, 0, 0], turn: [0.5, 0.5, 0.5, 0.5] } },
+    ],
   }) as unknown as Project;
 
 it("looks where the camera's lens faces, and moves with it", () => {
@@ -15,4 +18,5 @@ it("looks where the camera's lens faces, and moves with it", () => {
   expect(turned?.yaw).toBeCloseTo(90);
   expect(turned?.pitch).toBeCloseTo(0);
   expect(cameraAim(project("Camera mount"))).toBeUndefined();
+  expect(cameraAim(project("USB camera board", "camera-usb-38"))).toEqual({ yaw: 0, pitch: 0 });
 });

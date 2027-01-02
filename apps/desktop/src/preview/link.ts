@@ -139,7 +139,8 @@ export function useAppLink(
     const camera = () => {
       const project = to?.kind === "simulation" ? design.current : undefined;
       const aim = project && cameraAim(project, made.current().getState().frame?.places);
-      return aim ? `\0cam:${aim.yaw.toFixed(1)},${aim.pitch.toFixed(1)}\0` : "";
+      // Said empty too, so a page lets go of a camera the product no longer has.
+      return `\0cam:${aim ? `${aim.yaw.toFixed(1)},${aim.pitch.toFixed(1)}` : ""}\0`;
     };
     async function pump() {
       const tell = camera() + forPage;

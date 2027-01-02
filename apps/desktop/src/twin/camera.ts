@@ -10,7 +10,13 @@ const HOLDS = /mount|holder|cover|case|bracket|cable|board/i;
  * library's camera is drawn; ask the part once one says otherwise.
  */
 export function cameraAim(project: Project, places?: Frame["places"]) {
-  const camera = project.instances.find((i) => NAMED.test(i.name) && !HOLDS.test(i.name));
+  // The library's camera by what it is, as its name says "board". One made for the product by its name.
+  const sold = new Set(
+    project.parts
+      .filter((p) => p.settings.library?.kind === "word" && p.settings.library.value.startsWith("camera-"))
+      .map((p) => p.id),
+  );
+  const camera = project.instances.find((i) => sold.has(i.part_id) || (NAMED.test(i.name) && !HOLDS.test(i.name)));
   if (!camera) return;
   const turn = places?.[camera.id]?.turn ?? (camera.place.state === "known" ? camera.place.turn : undefined);
   if (!turn) return;
