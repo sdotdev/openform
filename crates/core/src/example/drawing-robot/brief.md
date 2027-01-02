@@ -14,6 +14,10 @@ A small arm with a shoulder, an elbow and a pen that lifts, drawing on an A7 car
 - Drawings are saved in this browser.
 - On a computer: open `app/index.html` in Chrome or Edge, plug the Uno in by USB and press **Connect**.
 
+## What holds the arm up
+
+A foot under the forearm slides on the card and takes the arm's weight. An SG90 is made to turn things, and its small output bearing would sag under the whole arm hung from it.
+
 ## How it is powered
 
 The Uno takes its power from its USB socket. The four AA cells in the holder power the servos.
